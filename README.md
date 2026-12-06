@@ -12,6 +12,9 @@ for a database. There is no server or `main`; the tests are the demo.
 
 JDK 25 is provisioned automatically by Gradle (foojay toolchain resolver); no runtime dependencies.
 
+Formatting is checked by ktlint (IntelliJ IDEA style, 120 columns; see `.editorconfig`). `./gradlew check`
+runs it with the tests; `./gradlew ktlintFormat` fixes most findings. `./gradlew test` ignores style.
+
 **Start reading at `src/test/kotlin/bank/BankScenarioTest.kt`.** It wires the bank the way a caller
 would and tells four stories: everyday banking, a client retry, a rejected request that stays
 rejected, and many clients at once.
