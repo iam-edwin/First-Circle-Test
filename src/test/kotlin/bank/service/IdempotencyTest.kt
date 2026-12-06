@@ -73,7 +73,7 @@ class IdempotencyTest {
         assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.deposit(Deposit(k, a.number, sgd("20.00"))))
     }
 
-    @Test fun `same key reused for a different operation type conflicts`() {          // Review Focus 5
+    @Test fun `same key reused for a different operation type conflicts`() {
         val a = bank.open(); val k = key()
         bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
         assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.withdraw(Withdraw(k, a.number, sgd("10.00"))))

@@ -6,7 +6,6 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotEquals
 import bank.domain.TransactionType.DEPOSIT
 import bank.domain.TransactionType.TRANSFER
 import bank.domain.TransactionType.WITHDRAWAL
@@ -14,6 +13,9 @@ import bank.domain.TransactionType.WITHDRAWAL
 class DomainTypesTest {
     private val SGD = Currency.getInstance("SGD")
     private val T0 = Instant.parse("2026-01-01T00:00:00Z")
+    private val A = AccountNumber.fromSequence(1)
+    private val B = AccountNumber.fromSequence(2)
+    private val K = IdempotencyKey("k")
 
     @Test fun `idempotency key must be non-blank and at most 255 chars`() {
         assertFailsWith<IllegalArgumentException> { IdempotencyKey("  ") }
@@ -27,9 +29,6 @@ class DomainTypesTest {
     @Test fun `account owner name must be non-blank`() {
         assertFailsWith<IllegalArgumentException> { Account(AccountNumber.fromSequence(1), " ", Money(0, SGD), T0) }
     }
-
-    private val A = AccountNumber.fromSequence(1)
-    private val B = AccountNumber.fromSequence(2)
 
     private fun tx(type: TransactionType, from: AccountNumber?, to: AccountNumber?, amount: Money = Money(100, SGD)) =
         Transaction(TransactionId(UUID(0, 1)), IdempotencyKey("k"), type, from, to, amount, T0)
@@ -48,8 +47,6 @@ class DomainTypesTest {
     @Test fun `transaction amount must be positive`() {
         assertFailsWith<IllegalArgumentException> { tx(DEPOSIT, null, A, amount = Money(0, SGD)) }
     }
-
-    private val K = IdempotencyKey("k")
 
     @Test fun `commands require positive amounts`() {
         val zero = Money(0, SGD)
