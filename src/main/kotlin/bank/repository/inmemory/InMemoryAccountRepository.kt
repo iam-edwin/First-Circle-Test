@@ -13,13 +13,14 @@ class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : Ac
     override fun find(number: AccountNumber): Account? = accounts[number]
 
     /**
-     * Locks each existing account for the rest of the unit of work and returns fresh snapshots.
+     * Locks each existing account, in sorted order to prevent deadlock, for the rest of the unit
+     * of work and returns fresh snapshots.
      * Locks are released only by [InMemoryUnitOfWork]; missing accounts get no lock entry.
      */
     override fun findAllForUpdate(numbers: Collection<AccountNumber>): Map<AccountNumber, Account> {
         check(unitOfWork.isActive) { "findAllForUpdate must run inside a unit of work" }
         val found = LinkedHashMap<AccountNumber, Account>()
-        for (number in numbers.distinct()) {
+        for (number in numbers.distinct().sorted()) {
             if (!accounts.containsKey(number)) continue
             val lock = locks.computeIfAbsent(number) { ReentrantLock() }
             if (!lock.isHeldByCurrentThread) {
