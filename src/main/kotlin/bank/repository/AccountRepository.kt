@@ -4,8 +4,10 @@ import bank.domain.Account
 import bank.domain.AccountNumber
 
 /**
- * Accounts are only read through [findAllForUpdate], which locks them. There is deliberately no
- * unlocked read: every reader waits for the unit of work that last wrote the account.
+ * Accounts are only read through [findAllForUpdate], which locks them, and only written by a unit
+ * of work that holds the account's lock ([insert] or [update]). There is deliberately no unlocked
+ * read: a reader waits while another unit of work holds the account, so it never sees a unit of
+ * work half-applied.
  */
 interface AccountRepository {
     /**
@@ -26,6 +28,10 @@ interface AccountRepository {
      */
     fun insert(account: Account)
 
-    /** Replaces the stored snapshot of an existing account. Throws if the number does not exist. */
+    /**
+     * Replaces the stored snapshot of an account that the current unit of work has locked with
+     * [findAllForUpdate] or [insert]. Throws if the number does not exist, if the account is not
+     * locked by this unit of work, or if called outside a unit of work.
+     */
     fun update(account: Account)
 }

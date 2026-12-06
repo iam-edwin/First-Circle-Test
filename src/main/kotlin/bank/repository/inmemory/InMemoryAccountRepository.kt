@@ -50,7 +50,12 @@ class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : Ac
     }
 
     override fun update(account: Account) {
-        check(accounts.replace(account.number, account) != null) { "Account does not exist: ${account.number}" }
+        check(unitOfWork.isActive) { "update must run inside a unit of work" }
+        check(accounts.containsKey(account.number)) { "Account does not exist: ${account.number}" }
+        check(locks[account.number]?.isHeldByCurrentThread == true) {
+            "update requires ${account.number} to be locked by this unit of work (findAllForUpdate or insert)"
+        }
+        accounts[account.number] = account
     }
 
     internal fun isLocked(number: AccountNumber): Boolean = locks[number]?.isLocked ?: false

@@ -52,13 +52,33 @@ class InMemoryAccountRepositoryTest {
 
         assertFalse(accountRepository.isLocked(A))
     }
-    @Test fun `update replaces snapshot`() {
+    @Test fun `update replaces snapshot of a locked account`() {
         seed(acc(A))
-        accountRepository.update(acc(A, Money(5, SGD)))
+
+        unitOfWork.execute {
+            accountRepository.findAllForUpdate(listOf(A))
+            accountRepository.update(acc(A, Money(5, SGD)))
+        }
 
         assertEquals(Money(5, SGD), accountRepository.find(A)!!.balance)
     }
-    @Test fun `update unknown throws`() { assertFailsWith<IllegalStateException> { accountRepository.update(acc(A)) } }
+    @Test fun `update unknown throws`() {
+        assertFailsWith<IllegalStateException> { unitOfWork.execute { accountRepository.update(acc(A)) } }
+    }
+    @Test fun `update outside a unit of work throws`() {
+        seed(acc(A))
+
+        assertFailsWith<IllegalStateException> { accountRepository.update(acc(A, Money(5, SGD))) }
+
+        assertEquals(acc(A), accountRepository.find(A))
+    }
+    @Test fun `update of an account this unit of work has not locked throws`() {
+        seed(acc(A))
+
+        assertFailsWith<IllegalStateException> { unitOfWork.execute { accountRepository.update(acc(A, Money(5, SGD))) } }
+
+        assertEquals(acc(A), accountRepository.find(A))
+    }
     @Test fun `findAllForUpdate outside a unit of work throws`() {
         assertFailsWith<IllegalStateException> { accountRepository.findAllForUpdate(listOf(A)) }
     }
