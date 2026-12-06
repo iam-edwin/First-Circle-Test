@@ -9,6 +9,7 @@ import bank.domain.Money
 import bank.domain.OpenAccount
 import bank.domain.Transaction
 import bank.domain.TransactionType
+import bank.domain.Withdraw
 import bank.repository.AccountRepository
 import bank.repository.IdempotencyStore
 import bank.repository.TransactionRepository
@@ -59,6 +60,26 @@ class BankService(
         val updated = account.copy(balance = account.balance + cmd.amount)
         val tx = Transaction(
             transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, cmd.to, cmd.amount, clock.instant(),
+        )
+        // 3. Apply (writes only)
+        apply(listOf(updated), tx)
+        BankResult.Success(tx)
+    }
+
+    fun withdraw(cmd: Withdraw): BankResult<Transaction> = unitOfWork.execute {
+        // 1. Load
+        val account = accounts.findAllForUpdate(listOf(cmd.from))[cmd.from]
+            ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
+        // 2. Validate and plan (no side effects)
+        if (cmd.amount.currency != account.currency) {
+            return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
+        }
+        if (account.balance < cmd.amount) {
+            return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, account.balance, cmd.amount))
+        }
+        val updated = account.copy(balance = account.balance - cmd.amount)
+        val tx = Transaction(
+            transactionIds.next(), cmd.key, TransactionType.WITHDRAWAL, cmd.from, null, cmd.amount, clock.instant(),
         )
         // 3. Apply (writes only)
         apply(listOf(updated), tx)
