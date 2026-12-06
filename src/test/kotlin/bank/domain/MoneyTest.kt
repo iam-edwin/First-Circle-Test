@@ -34,6 +34,10 @@ class MoneyTest {
     @Test fun `trailing zeros are exact and accepted`() = assertEquals(Money(2345, sgd), Money.of(BigDecimal("23.450"), sgd))
     @Test fun `scientific notation is just a value`() = assertEquals(Money(100000, sgd), Money.of(BigDecimal("1E+3"), sgd))
     @Test fun `JPY has no decimals`() = assertEquals(Money(1500, jpy), Money.of(BigDecimal("1500"), jpy))
+    @Test fun `JPY accepts Long MAX_VALUE yen, one more is rejected`() {
+        assertEquals(Money(Long.MAX_VALUE, jpy), Money.of(BigDecimal("9223372036854775807"), jpy))
+        assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("9223372036854775808"), jpy) }
+    }
     @Test fun `KWD has three decimals`() = assertEquals(Money(1234, kwd), Money.of(BigDecimal("1.234"), kwd))
 
     @Test fun `amounts needing rounding are rejected, not rounded`() {
@@ -100,7 +104,8 @@ class MoneyTest {
     }
 
     @Test fun `exponents at the edge of the int range are rejected as bad input`() {
-        // stripTrailingZeros() itself overflows the scale for these, and precision - scale can overflow Int.
+        // stripTrailingZeros() itself overflows the scale for the first; all must surface as bad input,
+        // never as ArithmeticException.
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("100E+2147483647"), sgd) }
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal(BigInteger.TEN, Int.MIN_VALUE), sgd) }
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal(BigInteger.ONE, Int.MIN_VALUE + 1), sgd) }

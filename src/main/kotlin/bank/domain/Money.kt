@@ -46,7 +46,8 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
             val minorUnits = try {
                 // stripTrailingZeros() can itself overflow the scale (e.g. 100E+2147483647), so it runs
                 // inside the try. The digit checks are cheap and run before setScale, which can take
-                // seconds on an extreme exponent; they use Long so precision - scale cannot overflow.
+                // seconds on an extreme exponent. precision - scale is computed in Long defensively;
+                // inputs that would overflow Int are also rejected by setScale.
                 val normalized = amount.stripTrailingZeros()
                 require(normalized.scale() <= currency.defaultFractionDigits) {
                     "Amount $amount cannot be represented exactly in ${currency.currencyCode} minor units"

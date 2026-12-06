@@ -51,6 +51,16 @@ class DepositWithdrawTest {
         assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
     }
 
+    @Test fun `a balance-limit failure replays as itself even after room is made`() {
+        val a = bank.open(deposit = Money(Long.MAX_VALUE - 10, SGD))
+        val cmd = Deposit(key(), a.number, Money(11, SGD))
+        val first = bank.service.deposit(cmd)
+        bank.service.withdraw(Withdraw(key(), a.number, Money(100, SGD))).getOrFail()
+
+        assertEquals(first, bank.service.deposit(cmd))
+        assertEquals(Money(Long.MAX_VALUE - 110, SGD), bank.service.balanceOf(a.number).getOrFail())
+    }
+
     @Test fun `deposit up to exactly the balance limit succeeds`() {
         val a = bank.open(deposit = Money(Long.MAX_VALUE - 10, SGD))
 

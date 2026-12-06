@@ -83,6 +83,26 @@ class TransferTest {
         assertEquals(1, bank.service.transactionsOf(b.number).getOrFail().size)
     }
 
+    @Test fun `transfer that brings the receiver exactly to the balance limit succeeds`() {
+        val a = bank.open(deposit = sgd("1.00"))
+        val b = bank.open(deposit = Money(Long.MAX_VALUE - 5, SGD))
+
+        bank.service.transfer(Transfer(key(), a.number, b.number, Money(5, SGD))).getOrFail()
+
+        assertEquals(Money(95, SGD), bank.service.balanceOf(a.number).getOrFail())
+        assertEquals(Money(Long.MAX_VALUE, SGD), bank.service.balanceOf(b.number).getOrFail())
+    }
+
+    @Test fun `insufficient funds is reported before the receiver's balance limit`() {
+        val a = bank.open(deposit = Money(5, SGD))
+        val b = bank.open(deposit = Money(Long.MAX_VALUE - 5, SGD))
+
+        assertEquals(
+            BankResult.Failure(BankError.InsufficientFunds(a.number, Money(5, SGD), Money(10, SGD))),
+            bank.service.transfer(Transfer(key(), a.number, b.number, Money(10, SGD))),
+        )
+    }
+
     @Test fun `same account`() {
         val a = bank.open()
 
