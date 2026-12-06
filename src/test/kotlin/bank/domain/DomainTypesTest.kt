@@ -2,9 +2,13 @@ package bank.domain
 
 import java.time.Instant
 import java.util.Currency
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import bank.domain.TransactionType.DEPOSIT
+import bank.domain.TransactionType.TRANSFER
+import bank.domain.TransactionType.WITHDRAWAL
 
 class DomainTypesTest {
     private val SGD = Currency.getInstance("SGD")
@@ -21,5 +25,26 @@ class DomainTypesTest {
 
     @Test fun `account owner name must be non-blank`() {
         assertFailsWith<IllegalArgumentException> { Account(AccountNumber.fromSequence(1), " ", Money(0, SGD), T0) }
+    }
+
+    private val A = AccountNumber.fromSequence(1)
+    private val B = AccountNumber.fromSequence(2)
+
+    private fun tx(type: TransactionType, from: AccountNumber?, to: AccountNumber?, amount: Money = Money(100, SGD)) =
+        Transaction(TransactionId(UUID(0, 1)), IdempotencyKey("k"), type, from, to, amount, T0)
+
+    @Test fun `deposit has only to, withdrawal only from, transfer both and distinct`() {
+        assertEquals(A, tx(DEPOSIT, from = null, to = A).to)
+        assertEquals(A, tx(WITHDRAWAL, from = A, to = null).from)
+        val transfer = tx(TRANSFER, from = A, to = B)
+        assertEquals(A to B, transfer.from to transfer.to)
+        assertFailsWith<IllegalArgumentException> { tx(DEPOSIT, from = A, to = A) }
+        assertFailsWith<IllegalArgumentException> { tx(WITHDRAWAL, from = null, to = A) }
+        assertFailsWith<IllegalArgumentException> { tx(TRANSFER, from = A, to = null) }
+        assertFailsWith<IllegalArgumentException> { tx(TRANSFER, from = A, to = A) }
+    }
+
+    @Test fun `transaction amount must be positive`() {
+        assertFailsWith<IllegalArgumentException> { tx(DEPOSIT, null, A, amount = Money(0, SGD)) }
     }
 }
