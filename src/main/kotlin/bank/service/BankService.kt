@@ -35,11 +35,15 @@ class BankService(
         BankResult.Success(account)
     }
 
-    fun balanceOf(number: AccountNumber): BankResult<Money> {
-        val account = accounts.find(number) ?: return BankResult.Failure(BankError.AccountNotFound(number))
-        return BankResult.Success(account.balance)
+    fun balanceOf(number: AccountNumber): BankResult<Money> = unitOfWork.execute {
+        val account = accounts.findAllForUpdate(listOf(number))[number]
+            ?: return@execute BankResult.Failure(BankError.AccountNotFound(number))
+        BankResult.Success(account.balance)
     }
 
-    fun transactionsOf(number: AccountNumber): BankResult<List<Transaction>> =
+    fun transactionsOf(number: AccountNumber): BankResult<List<Transaction>> = unitOfWork.execute {
+        accounts.findAllForUpdate(listOf(number))[number]
+            ?: return@execute BankResult.Failure(BankError.AccountNotFound(number))
         BankResult.Success(transactions.findByAccount(number))
+    }
 }
