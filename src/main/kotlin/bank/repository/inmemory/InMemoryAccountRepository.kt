@@ -33,12 +33,13 @@ class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : Ac
     }
 
     /**
-     * Takes the new number's lock first, then claims the number with `putIfAbsent`. A reader can only
-     * find the account after the claim, and then waits on the lock this unit of work already holds.
+     * Takes the new number's lock first, then claims the number with `putIfAbsent`, which is the only
+     * duplicate check: there is deliberately no unlocked "exists?" pre-check, so every duplicate goes
+     * through the same locked path. A locking reader ([findAllForUpdate]) can only find the account
+     * after the claim, and then waits on the lock this unit of work already holds.
      */
     override fun insert(account: Account) {
         check(unitOfWork.isActive) { "insert must run inside a unit of work" }
-        check(!accounts.containsKey(account.number)) { "Account already exists: ${account.number}" }
         val lock = locks.computeIfAbsent(account.number) { ReentrantLock() }
         if (!lock.isHeldByCurrentThread) {
             lock.lock()

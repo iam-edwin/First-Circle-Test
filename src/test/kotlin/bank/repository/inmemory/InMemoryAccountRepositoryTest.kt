@@ -36,11 +36,13 @@ class InMemoryAccountRepositoryTest {
         assertFailsWith<IllegalStateException> { seed(acc(A, Money(5, SGD))) }
 
         assertEquals(acc(A), accountRepository.find(A))
+        assertFalse(accountRepository.isLocked(A))
     }
     @Test fun `insert outside a unit of work throws`() {
         assertFailsWith<IllegalStateException> { accountRepository.insert(acc(A)) }
 
         assertNull(accountRepository.find(A))
+        assertFalse(accountRepository.isLocked(A))
     }
     @Test fun `insert locks the new account until the unit of work ends`() {
         unitOfWork.execute {

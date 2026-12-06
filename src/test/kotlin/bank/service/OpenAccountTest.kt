@@ -13,6 +13,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit.SECONDS
+import org.junit.jupiter.api.Timeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -55,7 +56,7 @@ class OpenAccountTest {
         assertEquals(1, bank.service.transactionsOf(first.number).getOrFail().size)
     }
 
-    @Test fun `two services racing for one account number write one opening deposit`() {
+    @Test @Timeout(10) fun `two services racing for one account number write one opening deposit`() {
         // Both services hand out number 1. The barrier holds both requests after planning and before
         // the first write, so they reach the write phase together on every run.
         val barrier = CyclicBarrier(2)
