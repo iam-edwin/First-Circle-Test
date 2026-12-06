@@ -57,8 +57,9 @@ Short form; the options considered and the reasoning are in
 ## Assumptions and limits
 
 - **No durability.** State lives in memory and is lost on restart.
-- **Owner names are validated, not cleaned.** At most 140 characters, no leading or trailing whitespace,
-  no control characters. The caller trims input; the domain rejects rather than silently changing it.
+- **Owner names are validated, not cleaned.** Non-blank, at most 140 characters, no leading or trailing
+  whitespace, no control characters. The caller trims input; the domain rejects rather than silently
+  changing it.
 - **JVM errors in the write phase are fatal.** In memory there is no rollback; all business checks and
   fallible computation happen before the first write (`openAccount`'s `insert` can fail on a taken
   number, but then writes nothing). Anyone embedding this should run the JVM with

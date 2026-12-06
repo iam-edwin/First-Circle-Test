@@ -130,7 +130,7 @@ Modelled on how MySQL + Spring does it, so a DB version changes no service code.
 |---|---|
 | Locks owned by `BankService` (an `AccountLocks` helper) | Simple, but every lock call site in the service would have to change for a DB: half a seam. |
 | Repository exposes explicit `lock()` / `unlock()` | Manual unlock is the dangerous part (forgotten, or released in the wrong place). |
-| **Repository acquires locks on read; the unit of work releases them** ✅ | Mirrors `SELECT … FOR UPDATE` + `@Transactional`: a lock's lifetime equals the unit of work, nobody calls unlock. Adding MySQL = new classes only. |
+| **Repository acquires locks on read and on insert; the unit of work releases them** ✅ | Mirrors `SELECT … FOR UPDATE` + `@Transactional`: a lock's lifetime equals the unit of work, nobody calls unlock. Adding MySQL = new classes only. |
 
 | Concern | MySQL + Spring | This design (in-memory) |
 |---|---|---|
@@ -142,7 +142,7 @@ Modelled on how MySQL + Spring does it, so a DB version changes no service code.
 | Option | Trade-off |
 |---|---|
 | Undo log in `InMemoryUnitOfWork` | Real rollback, ~30 lines. But it protects only against JVM-level errors, whose correct handling is a restart, which loses in-memory state anyway. |
-| **No rollback; JVM errors in the write phase are fatal** ✅ | All business checks and all fallible computation happen before the first write (8.3), so only JVM-level errors (`OutOfMemoryError`) can occur among the writes. That is the durability limit of in-memory storage, made explicit (see 8.3 for the four conditions). A DB implementation gets full rollback from its transaction. |
+| **No rollback; JVM errors in the write phase are fatal** ✅ | All business checks and all fallible computation happen before the first write (8.3), so only JVM-level errors (`OutOfMemoryError`) can occur among the writes. The one write that can fail, `openAccount`'s `insert` of a taken number, is the first write and writes nothing when it fails (8.4). That is the durability limit of in-memory storage, made explicit (see 8.3 for the four conditions). A DB implementation gets full rollback from its transaction. |
 
 Note: `OutOfMemoryError` does **not** kill the process by default. It is thrown in the
 allocating thread only. Hence the README recommends `-XX:+ExitOnOutOfMemoryError` to
@@ -280,7 +280,8 @@ interface UnitOfWork {
      * Runs [work] as one unit: locks acquired by repositories inside it are held until it
      * ends. Our stand-in for @Transactional / TransactionTemplate.execute.
      * In-memory implementation: atomic with respect to business failures (all checks run
-     * before the first write); JVM errors during the write phase are treated as fatal.
+     * before the first write, and the only write that can fail, openAccount's insert of a taken
+     * number, is the first one and writes nothing); JVM errors during the write phase are fatal.
      * A database implementation gets full rollback from its DB transaction.
      */
     fun <T> execute(work: () -> T): T
@@ -294,11 +295,13 @@ interface AccountRepository {             // no unlocked read: accounts are read
      *  lock). Claiming the number is atomic: throws, writing nothing, if it exists.
      *  Throws if called outside a unit of work. */
     fun insert(account: Account)
-    fun update(account: Account)          // throws if number does not exist
+    /** Replaces an account this unit of work has locked (findAllForUpdate or insert).
+     *  Throws if it does not exist, is not locked by this unit of work, or outside one. */
+    fun update(account: Account)
 }
 interface TransactionRepository {
-    fun append(tx: Transaction)
-    fun findByAccount(number: AccountNumber): List<Transaction>
+    fun append(tx: Transaction)                   // while the accounts it touches are locked
+    fun findByAccount(number: AccountNumber): List<Transaction>  // consistent with the balance only after locking the account
 }
 interface IdempotencyStore {
     fun reserve(key: IdempotencyKey, command: Any): Reservation   // atomic
@@ -403,13 +406,16 @@ across operation types: the same key reused for a different operation is a confl
 
 ### 8.3 Validate, then plan, then apply (inside the unit of work)
 Every operation has three visible phases:
-1. **Load:** `findAllForUpdate(...)` → `AccountNotFound` for any missing account.
+1. **Load:** `findAllForUpdate(...)` → `AccountNotFound` for any missing account
+   (`openAccount` loads nothing: the account is new).
 2. **Validate and plan (no side effects):** `SameAccountTransfer` → `CurrencyMismatch` →
    `InsufficientFunds` → `BalanceLimitExceeded` (the receiving balance would pass `Long.MAX_VALUE`
    minor units; a value, not an exception, because the caller can react to it); then compute
    everything fallible: transaction ID, clock read, the new `Account` snapshots and the `Transaction`.
 3. **Apply:** a short block containing **only** repository writes (`update` account(s),
-   `append` the transaction), then `complete` the idempotency record.
+   `append` the transaction; for `openAccount`, `insert` then `append`), then `complete` the
+   idempotency record. The only write that can fail is `openAccount`'s `insert` of a taken
+   number; it is the first write and writes nothing when it fails (8.4).
 
 No rollback code is written (4.9). The conditions that make this an honest decision:
 1. **The rule is visible in code:** phase 3 contains nothing but writes, so a reader can
