@@ -61,6 +61,24 @@ class DomainTypesTest {
         assertFailsWith<IllegalArgumentException> { OpenAccount(K, "   ", Money(100, SGD)) }
     }
 
+    @Test fun `owner name is at most 140 characters`() {
+        assertEquals("A".repeat(140), OpenAccount(K, "A".repeat(140), Money(100, SGD)).ownerName)
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, "A".repeat(141), Money(100, SGD)) }
+        assertFailsWith<IllegalArgumentException> { Account(A, "A".repeat(141), Money(0, SGD), T0) }
+    }
+
+    @Test fun `owner name rejects control characters`() {
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, "Ann\u0000", Money(100, SGD)) }
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, "Ann\nLee", Money(100, SGD)) }
+        assertFailsWith<IllegalArgumentException> { Account(A, "Ann\tLee", Money(0, SGD), T0) }
+    }
+
+    @Test fun `owner name rejects leading or trailing whitespace`() {
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, " Ann", Money(100, SGD)) }
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, "Ann ", Money(100, SGD)) }
+        assertEquals("Ann Lee", OpenAccount(K, "Ann Lee", Money(100, SGD)).ownerName)
+    }
+
     @Test fun `transfer to same account is constructible (rejected later as a business error)`() {
         val t = Transfer(K, A, A, Money(1, SGD))
         assertEquals(t.from, t.to)

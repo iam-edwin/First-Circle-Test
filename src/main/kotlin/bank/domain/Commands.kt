@@ -6,7 +6,7 @@ sealed interface BankCommand {
 
 data class OpenAccount(override val key: IdempotencyKey, val ownerName: String, val initialDeposit: Money) : BankCommand {
     init {
-        require(ownerName.isNotBlank()) { "Owner name must not be blank" }
+        requireValidOwnerName(ownerName)
         require(initialDeposit.isPositive) { "Initial deposit must be positive: $initialDeposit" }
     }
 }
