@@ -71,6 +71,18 @@ class DepositWithdrawTest {
         assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
     }
 
+    @Test fun `withdrawing one cent more than the balance returns InsufficientFunds and changes nothing`() {
+        val a = bank.open(deposit = sgd("50.00"))
+
+        assertEquals(
+            BankResult.Failure(BankError.InsufficientFunds(a.number, sgd("50.00"), sgd("50.01"))),
+            bank.service.withdraw(Withdraw(key(), a.number, sgd("50.01"))),
+        )
+
+        assertEquals(sgd("50.00"), bank.service.balanceOf(a.number).getOrFail())
+        assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
+    }
+
     @Test fun `withdrawing exactly the full balance leaves zero`() {
         val a = bank.open(deposit = sgd("50.00"))
         bank.service.withdraw(Withdraw(key(), a.number, sgd("50.00"))).getOrFail()

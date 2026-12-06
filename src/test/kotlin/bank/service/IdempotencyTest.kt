@@ -7,6 +7,7 @@ import bank.domain.Deposit
 import bank.domain.OpenAccount
 import bank.domain.Transaction
 import bank.domain.TransactionId
+import bank.domain.Transfer
 import bank.domain.Withdraw
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -82,6 +83,25 @@ class IdempotencyTest {
         bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
 
         assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.deposit(Deposit(k, a.number, sgd("20.00"))))
+        assertEquals(sgd("110.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
+
+    @Test fun `a conflicting reuse does not overwrite the recorded answer`() {
+        val a = bank.open()
+        val original = Deposit(key(), a.number, sgd("10.00"))
+        val first = bank.service.deposit(original)
+        bank.service.deposit(Deposit(original.key, a.number, sgd("20.00")))
+
+        assertEquals(first, bank.service.deposit(original))
+        assertEquals(sgd("110.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
+
+    @Test fun `a SameAccountTransfer failure replays as the same failure`() {
+        val a = bank.open()
+        val cmd = Transfer(key(), a.number, a.number, sgd("1.00"))
+
+        assertEquals(BankResult.Failure(BankError.SameAccountTransfer), bank.service.transfer(cmd))
+        assertEquals(BankResult.Failure(BankError.SameAccountTransfer), bank.service.transfer(cmd))
     }
 
     @Test fun `same key reused for a different operation type conflicts`() {

@@ -44,6 +44,15 @@ class MoneyTest {
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("99999999999999999999"), sgd) }
     }
 
+    @Test fun `largest representable amount is accepted, one minor unit more is rejected`() {
+        assertEquals(Money(Long.MAX_VALUE, usd), Money.of(BigDecimal("92233720368547758.07"), usd))
+        assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("92233720368547758.08"), usd) }
+    }
+
+    @Test fun `KWD rejects a fourth decimal`() {
+        assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("1.2345"), kwd) }
+    }
+
     @Test fun `zero`() = assertEquals(Money(0, sgd), Money.zero(sgd))
 
     @Test fun `adds and subtracts`() {

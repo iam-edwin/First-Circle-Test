@@ -18,6 +18,7 @@ class DomainTypesTest {
     private val K = IdempotencyKey("k")
 
     @Test fun `idempotency key must be non-blank and at most 255 chars`() {
+        assertFailsWith<IllegalArgumentException> { IdempotencyKey("") }
         assertFailsWith<IllegalArgumentException> { IdempotencyKey("  ") }
         assertFailsWith<IllegalArgumentException> { IdempotencyKey("k".repeat(256)) }
         assertEquals("k".repeat(255), IdempotencyKey("k".repeat(255)).value)

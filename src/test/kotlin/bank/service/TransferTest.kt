@@ -3,8 +3,11 @@ package bank.service
 import bank.domain.AccountNumber
 import bank.domain.BankError
 import bank.domain.BankResult
+import bank.domain.Transaction
+import bank.domain.TransactionId
 import bank.domain.Transfer
 import bank.domain.TransactionType.TRANSFER
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -15,9 +18,10 @@ class TransferTest {
     @Test fun `moves money and records one TRANSFER in both histories`() {
         val a = bank.open(deposit = sgd("100.00"))
         val b = bank.open(deposit = sgd("10.00"))
-        val tx = bank.service.transfer(Transfer(key(), a.number, b.number, sgd("40.00"))).getOrFail()
+        val k = key()
+        val tx = bank.service.transfer(Transfer(k, a.number, b.number, sgd("40.00"))).getOrFail()
 
-        assertEquals(TRANSFER, tx.type)
+        assertEquals(Transaction(TransactionId(UUID(0, 3)), k, TRANSFER, a.number, b.number, sgd("40.00"), T0), tx)
         assertEquals(sgd("60.00"), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(sgd("50.00"), bank.service.balanceOf(b.number).getOrFail())
         assertTrue(tx in bank.service.transactionsOf(a.number).getOrFail())
@@ -37,6 +41,30 @@ class TransferTest {
 
         assertEquals(sgd("30.00"), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(sgd("10.00"), bank.service.balanceOf(b.number).getOrFail())
+    }
+
+    @Test fun `transferring the exact balance leaves the source at zero`() {
+        val a = bank.open(deposit = sgd("30.00"))
+        val b = bank.open(deposit = sgd("10.00"))
+
+        bank.service.transfer(Transfer(key(), a.number, b.number, sgd("30.00"))).getOrFail()
+
+        assertEquals(sgd("0.00"), bank.service.balanceOf(a.number).getOrFail())
+        assertEquals(sgd("40.00"), bank.service.balanceOf(b.number).getOrFail())
+    }
+
+    @Test fun `transferring one cent more than the balance returns InsufficientFunds and changes nothing`() {
+        val a = bank.open(deposit = sgd("30.00"))
+        val b = bank.open(deposit = sgd("10.00"))
+
+        assertEquals(
+            BankResult.Failure(BankError.InsufficientFunds(a.number, sgd("30.00"), sgd("30.01"))),
+            bank.service.transfer(Transfer(key(), a.number, b.number, sgd("30.01"))),
+        )
+
+        assertEquals(sgd("30.00"), bank.service.balanceOf(a.number).getOrFail())
+        assertEquals(sgd("10.00"), bank.service.balanceOf(b.number).getOrFail())
+        assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
     }
 
     @Test fun `same account`() {
