@@ -5,6 +5,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 class GeneratorsTest {
     @Test fun `generates consecutive valid numbers`() {
@@ -21,5 +22,10 @@ class GeneratorsTest {
         } finally {
             pool.shutdown()
         }
+    }
+
+    @Test fun `random transaction ids are distinct`() {
+        val g = RandomTransactionIdGenerator()
+        assertNotEquals(g.next(), g.next())
     }
 }

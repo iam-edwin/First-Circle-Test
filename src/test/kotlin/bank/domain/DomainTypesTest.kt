@@ -6,6 +6,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import bank.domain.TransactionType.DEPOSIT
 import bank.domain.TransactionType.TRANSFER
 import bank.domain.TransactionType.WITHDRAWAL
@@ -47,4 +48,26 @@ class DomainTypesTest {
     @Test fun `transaction amount must be positive`() {
         assertFailsWith<IllegalArgumentException> { tx(DEPOSIT, null, A, amount = Money(0, SGD)) }
     }
+
+    private val K = IdempotencyKey("k")
+
+    @Test fun `commands require positive amounts`() {
+        val zero = Money(0, SGD)
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, "Ann", zero) }
+        assertFailsWith<IllegalArgumentException> { Deposit(K, A, zero) }
+        assertFailsWith<IllegalArgumentException> { Withdraw(K, A, zero) }
+        assertFailsWith<IllegalArgumentException> { Transfer(K, A, B, zero) }
+    }
+
+    @Test fun `open account requires a non-blank owner`() {
+        assertFailsWith<IllegalArgumentException> { OpenAccount(K, "   ", Money(100, SGD)) }
+    }
+
+    @Test fun `transfer to same account is constructible (rejected later as a business error)`() {
+        val t = Transfer(K, A, A, Money(1, SGD))
+        assertEquals(t.from, t.to)
+    }
+
+    @Test fun `commands with equal fields are equal (they are the idempotency fingerprint)`() =
+        assertEquals(Deposit(K, A, Money(1, SGD)), Deposit(K, A, Money(1, SGD)))
 }
