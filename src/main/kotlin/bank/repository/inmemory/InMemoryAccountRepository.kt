@@ -4,16 +4,28 @@ import bank.domain.Account
 import bank.domain.AccountNumber
 import bank.repository.AccountRepository
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
 
 class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : AccountRepository {
     private val accounts = ConcurrentHashMap<AccountNumber, Account>()
+    private val locks = ConcurrentHashMap<AccountNumber, ReentrantLock>()
 
     override fun find(number: AccountNumber): Account? = accounts[number]
 
+    /**
+     * Locks each existing account for the rest of the unit of work and returns fresh snapshots.
+     * Locks are released only by [InMemoryUnitOfWork]; missing accounts get no lock entry.
+     */
     override fun findAllForUpdate(numbers: Collection<AccountNumber>): Map<AccountNumber, Account> {
         check(unitOfWork.isActive) { "findAllForUpdate must run inside a unit of work" }
         val found = LinkedHashMap<AccountNumber, Account>()
-        for (number in numbers.toSortedSet()) {
+        for (number in numbers.distinct()) {
+            if (!accounts.containsKey(number)) continue
+            val lock = locks.computeIfAbsent(number) { ReentrantLock() }
+            if (!lock.isHeldByCurrentThread) {
+                lock.lock()
+                unitOfWork.registerLock(lock)
+            }
             accounts[number]?.let { found[number] = it }
         }
         return found
@@ -26,4 +38,8 @@ class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : Ac
     override fun update(account: Account) {
         check(accounts.replace(account.number, account) != null) { "Account does not exist: ${account.number}" }
     }
+
+    internal fun isLocked(number: AccountNumber): Boolean = locks[number]?.isLocked ?: false
+
+    internal fun lockCount(): Int = locks.size
 }

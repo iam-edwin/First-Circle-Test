@@ -1,0 +1,67 @@
+package bank.service
+
+import bank.domain.BankError
+import bank.domain.BankResult
+import bank.domain.Transaction
+import bank.domain.Withdraw
+import org.junit.jupiter.api.RepeatedTest
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class ConcurrencyTest {
+    @RepeatedTest(20) fun `concurrent withdrawals never overdraw`() {
+        val bank = TestBank(); val a = bank.open(deposit = sgd("100.00"))
+        val successes = AtomicInteger()
+        runConcurrently(50) { if (bank.service.withdraw(Withdraw(key(), a.number, sgd("10.00"))) is BankResult.Success) successes.incrementAndGet() }
+        assertEquals(10, successes.get()); assertEquals(sgd("0.00"), bank.service.balanceOf(a.number).getOrFail()); bank.assertBalanceMatchesHistory(a.number)
+    }
+
+    @Test fun `same key submitted concurrently moves money once`() {
+        val bank = TestBank(); val a = bank.open(); val cmd = Withdraw(key(), a.number, sgd("10.00"))
+        val results = ConcurrentLinkedQueue<BankResult<Transaction>>()
+        runConcurrently(20) { results += bank.service.withdraw(cmd) }
+        val success = results.filterIsInstance<BankResult.Success<Transaction>>().distinct().single()
+        assertTrue(results.all { it == success || it == BankResult.Failure(BankError.RequestInProgress(cmd.key)) })
+        assertEquals(sgd("90.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
+
+    /**
+     * Runs [task] on [threads] daemon threads that all start together on one latch.
+     * Fails if they don't all finish within [timeoutSeconds]; rethrows the first task exception.
+     */
+    private fun runConcurrently(threads: Int, timeoutSeconds: Long = 10, task: (threadIndex: Int) -> Unit) {
+        val pool = Executors.newFixedThreadPool(threads) { r -> Thread(r).apply { isDaemon = true } }
+        try {
+            val start = CountDownLatch(1)
+            val done = CountDownLatch(threads)
+            val firstError = AtomicReference<Throwable?>()
+            repeat(threads) { i ->
+                pool.execute {
+                    try {
+                        start.await()
+                        task(i)
+                    } catch (t: Throwable) {
+                        firstError.compareAndSet(null, t)
+                    } finally {
+                        done.countDown()
+                    }
+                }
+            }
+            start.countDown()
+            if (!done.await(timeoutSeconds, TimeUnit.SECONDS)) {
+                fail("Concurrent tasks did not finish within $timeoutSeconds s (deadlock?)")
+            }
+            firstError.get()?.let { throw it }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+}
