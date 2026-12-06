@@ -27,4 +27,13 @@ class InMemoryIdempotencyStoreTest {
     @Test fun `after complete different command conflicts`() { store.reserve(K, cmd); store.complete(K, ok); assertEquals(Reservation.Conflict, store.reserve(K, other)) }
     @Test fun `release allows a fresh reservation`() { store.reserve(K, cmd); store.release(K); assertEquals(Reservation.Reserved, store.reserve(K, cmd)) }
     @Test fun `complete without reservation throws`() { assertFailsWith<IllegalStateException> { store.complete(K, ok) } }
+
+    @Test fun `release after complete keeps the recorded answer`() {
+        store.reserve(K, cmd)
+        store.complete(K, ok)
+
+        store.release(K)
+
+        assertEquals(Reservation.Replay(ok), store.reserve(K, cmd))
+    }
 }

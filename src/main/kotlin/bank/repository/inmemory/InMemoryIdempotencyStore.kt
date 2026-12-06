@@ -50,6 +50,6 @@ class InMemoryIdempotencyStore : IdempotencyStore {
     }
 
     override fun release(key: IdempotencyKey) {
-        entries.remove(key)
+        entries.computeIfPresent(key) { _, existing -> if (existing is InProgress) null else existing }
     }
 }
