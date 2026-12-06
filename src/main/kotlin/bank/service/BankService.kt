@@ -93,6 +93,13 @@ class BankService(
         val from = loaded[cmd.from] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
         val to = loaded[cmd.to] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
         // 2. Validate and plan (no side effects)
+        if (cmd.from == cmd.to) return@execute BankResult.Failure(BankError.SameAccountTransfer)
+        if (from.currency != to.currency) {
+            return@execute BankResult.Failure(BankError.CurrencyMismatch(from.currency, to.currency))
+        }
+        if (cmd.amount.currency != from.currency) {
+            return@execute BankResult.Failure(BankError.CurrencyMismatch(from.currency, cmd.amount.currency))
+        }
         if (from.balance < cmd.amount) {
             return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, from.balance, cmd.amount))
         }
