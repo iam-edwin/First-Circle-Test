@@ -40,6 +40,7 @@ class ConcurrencyTest {
         val success = results.filterIsInstance<BankResult.Success<Transaction>>().distinct().single()
         assertTrue(results.all { it == success || it == BankResult.Failure(BankError.RequestInProgress(cmd.key)) })
         assertEquals(sgd("90.00"), bank.service.balanceOf(a.number).getOrFail())
+        bank.assertBalanceMatchesHistory(a.number)
     }
 
     @Test fun `opposing transfers do not deadlock`() {
@@ -48,6 +49,8 @@ class ConcurrencyTest {
             if (i % 2 == 0) bank.service.transfer(Transfer(key(), a, b, sgd("0.01"))) else bank.service.transfer(Transfer(key(), b, a, sgd("0.01")))
         } }
         assertEquals(sgd("2000000.00"), bank.service.balanceOf(a).getOrFail() + bank.service.balanceOf(b).getOrFail())
+        bank.assertBalanceMatchesHistory(a)
+        bank.assertBalanceMatchesHistory(b)
     }
 
     /**

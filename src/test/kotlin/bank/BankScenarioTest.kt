@@ -1,5 +1,6 @@
 package bank
 
+import bank.domain.AccountNumber
 import bank.domain.BankError
 import bank.domain.BankResult
 import bank.domain.Deposit
@@ -129,11 +130,13 @@ class BankScenarioTest {
 
         // 8 clients each make 200 transfers of 0.01 to 5.00, half from A to B and half from B to A
         val keyCounter = AtomicInteger()
+        val successfulTransfers = AtomicInteger()
         runConcurrently(threads = 8) { client ->
             repeat(200) { n ->
                 val (from, to) = if ((client + n) % 2 == 0) a to b else b to a
                 val amount = Money((1L..500L).random(), SGD)
-                bank.transfer(Transfer(key("t-${keyCounter.incrementAndGet()}"), from, to, amount))
+                val result = bank.transfer(Transfer(key("t-${keyCounter.incrementAndGet()}"), from, to, amount))
+                if (result is BankResult.Success) successfulTransfers.incrementAndGet()
             }
         }
 
@@ -143,6 +146,11 @@ class BankScenarioTest {
         assertTrue(balanceA >= Money.zero(SGD), "A went negative: $balanceA")
         assertTrue(balanceB >= Money.zero(SGD), "B went negative: $balanceB")
         assertEquals(sgd("2000.00"), balanceA + balanceB)
+        assertTrue(successfulTransfers.get() > 0, "No transfer succeeded")
+
+        // Each balance is exactly what its history says
+        assertBalanceMatchesHistory(a)
+        assertBalanceMatchesHistory(b)
     }
 
     // --- Wiring: this is how a caller builds a bank from the in-memory parts ---
@@ -161,6 +169,13 @@ class BankScenarioTest {
     }
 
     // --- Small helpers ---
+
+    private fun assertBalanceMatchesHistory(number: AccountNumber) {
+        val history = bank.transactionsOf(number).getOrFail()
+        val credits = history.filter { it.to == number }.sumOf { it.amount.amountInMinorUnits }
+        val debits = history.filter { it.from == number }.sumOf { it.amount.amountInMinorUnits }
+        assertEquals(credits - debits, bank.balanceOf(number).getOrFail().amountInMinorUnits)
+    }
 
     private companion object {
         val SGD: Currency = Currency.getInstance("SGD")
