@@ -105,3 +105,23 @@ of the spec.
 - Per-operation error types instead of one shared `BankError`.
 - A double-entry ledger.
 - Wait for the first request instead of rejecting concurrent duplicates.
+
+## How I used AI
+
+I used an AI coding assistant (Claude Code) for designing, implementing and reviewing this solution. I
+reviewed and supervised everything the AI suggested and wrote.
+
+- **Design.** I talked the design through with the AI: it laid out options with trade-offs, and I made
+  the calls, for example `Long` minor units in a `Money` type, per-account locks taken in sorted order,
+  a result type for business errors, recording every idempotency outcome, and a `UnitOfWork` modelled on
+  `@Transactional` with MySQL in mind. The agreed design is written up in
+  `docs/superpowers/specs/2026-12-06-banking-service-design.md`.
+- **Implementation.** The AI wrote the code test-first (red → green → refactor), one small step per commit,
+  following a plan I approved, and I reviewed each step.
+- **Code review.** I had separate AI reviewers check the code from different angles (requirements,
+  concurrency, ledger consistency, code style, edge cases and tests). They proved their findings with
+  failing tests and by re-introducing bugs to check the tests catch them. I decided which findings to fix,
+  and every fix went through the same review again.
+
+AI made it faster to explore designs and to test the code much harder than I could have alone in the same
+time. The decisions, and the responsibility for the result, are mine.
