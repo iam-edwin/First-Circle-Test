@@ -230,6 +230,7 @@ sealed interface BankResult<out T> {
 sealed interface BankError {
     data class AccountNotFound(val number: AccountNumber) : BankError
     data class InsufficientFunds(val number: AccountNumber, val balance: Money, val requested: Money) : BankError
+    data class BalanceLimitExceeded(val number: AccountNumber, val balance: Money, val amount: Money) : BankError
     data class CurrencyMismatch(val expected: Currency, val actual: Currency) : BankError
     data object SameAccountTransfer : BankError
     data class IdempotencyConflict(val key: IdempotencyKey) : BankError
@@ -396,8 +397,9 @@ across operation types: the same key reused for a different operation is a confl
 Every operation has three visible phases:
 1. **Load:** `findAllForUpdate(...)` → `AccountNotFound` for any missing account.
 2. **Validate and plan (no side effects):** `SameAccountTransfer` → `CurrencyMismatch` →
-   `InsufficientFunds`; then compute everything fallible: transaction ID, clock read,
-   `Money` arithmetic (overflow), the new `Account` snapshots and the `Transaction`.
+   `InsufficientFunds` → `BalanceLimitExceeded` (the receiving balance would pass `Long.MAX_VALUE`
+   minor units; a value, not an exception, because the caller can react to it); then compute
+   everything fallible: transaction ID, clock read, the new `Account` snapshots and the `Transaction`.
 3. **Apply:** a short block containing **only** repository writes (`update` account(s),
    `append` the transaction), then `complete` the idempotency record.
 

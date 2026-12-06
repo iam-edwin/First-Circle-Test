@@ -17,6 +17,12 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
         return Money(Math.addExact(amountInMinorUnits, other.amountInMinorUnits), currency)
     }
 
+    /** The sum, or null if it would exceed [Long.MAX_VALUE] minor units (a balance limit callers can react to). */
+    fun plusOrNull(other: Money): Money? {
+        requireSameCurrency(other)
+        return if (amountInMinorUnits > Long.MAX_VALUE - other.amountInMinorUnits) null else plus(other)
+    }
+
     operator fun minus(other: Money): Money {
         requireSameCurrency(other)
         return Money(Math.subtractExact(amountInMinorUnits, other.amountInMinorUnits), currency)

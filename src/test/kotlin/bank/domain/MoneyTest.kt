@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -65,6 +66,11 @@ class MoneyTest {
 
     @Test fun `overflow throws ArithmeticException`() {
         assertFailsWith<ArithmeticException> { Money(Long.MAX_VALUE, sgd) + Money(1, sgd) }
+    }
+
+    @Test fun `plusOrNull returns the sum, or null when it would overflow`() {
+        assertEquals(Money(Long.MAX_VALUE, sgd), Money(Long.MAX_VALUE - 1, sgd).plusOrNull(Money(1, sgd)))
+        assertNull(Money(Long.MAX_VALUE, sgd).plusOrNull(Money(1, sgd)))
     }
 
     @Test fun `negative result throws`() { assertFailsWith<IllegalArgumentException> { Money(1, sgd) - Money(2, sgd) } }

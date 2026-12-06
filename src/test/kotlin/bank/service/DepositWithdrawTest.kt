@@ -13,7 +13,6 @@ import bank.domain.Withdraw
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 class DepositWithdrawTest {
     private val bank = TestBank()
@@ -41,12 +40,23 @@ class DepositWithdrawTest {
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 
-    @Test fun `deposit that would overflow throws and changes nothing`() {
+    @Test fun `deposit past the balance limit returns BalanceLimitExceeded, changes nothing and replays`() {
         val a = bank.open(deposit = Money(Long.MAX_VALUE - 10, SGD))
+        val cmd = Deposit(key(), a.number, Money(11, SGD))
+        val expected = BankResult.Failure(BankError.BalanceLimitExceeded(a.number, Money(Long.MAX_VALUE - 10, SGD), Money(11, SGD)))
 
-        assertFailsWith<ArithmeticException> { bank.service.deposit(Deposit(key(), a.number, Money(11, SGD))) }
+        assertEquals(expected, bank.service.deposit(cmd))
+        assertEquals(expected, bank.service.deposit(cmd))
         assertEquals(Money(Long.MAX_VALUE - 10, SGD), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
+    }
+
+    @Test fun `deposit up to exactly the balance limit succeeds`() {
+        val a = bank.open(deposit = Money(Long.MAX_VALUE - 10, SGD))
+
+        bank.service.deposit(Deposit(key(), a.number, Money(10, SGD))).getOrFail()
+
+        assertEquals(Money(Long.MAX_VALUE, SGD), bank.service.balanceOf(a.number).getOrFail())
     }
 
     @Test fun `withdraw decreases balance and records WITHDRAWAL`() {

@@ -3,6 +3,7 @@ package bank.service
 import bank.domain.AccountNumber
 import bank.domain.BankError
 import bank.domain.BankResult
+import bank.domain.Money
 import bank.domain.Transaction
 import bank.domain.TransactionId
 import bank.domain.Transfer
@@ -65,6 +66,21 @@ class TransferTest {
         assertEquals(sgd("30.00"), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(sgd("10.00"), bank.service.balanceOf(b.number).getOrFail())
         assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
+    }
+
+    @Test fun `transfer past the receiver's balance limit returns BalanceLimitExceeded and changes neither account`() {
+        val a = bank.open(deposit = sgd("1.00"))
+        val b = bank.open(deposit = Money(Long.MAX_VALUE - 5, SGD))
+
+        assertEquals(
+            BankResult.Failure(BankError.BalanceLimitExceeded(b.number, Money(Long.MAX_VALUE - 5, SGD), Money(10, SGD))),
+            bank.service.transfer(Transfer(key(), a.number, b.number, Money(10, SGD))),
+        )
+
+        assertEquals(sgd("1.00"), bank.service.balanceOf(a.number).getOrFail())
+        assertEquals(Money(Long.MAX_VALUE - 5, SGD), bank.service.balanceOf(b.number).getOrFail())
+        assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
+        assertEquals(1, bank.service.transactionsOf(b.number).getOrFail().size)
     }
 
     @Test fun `same account`() {

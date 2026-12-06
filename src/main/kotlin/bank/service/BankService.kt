@@ -72,7 +72,9 @@ class BankService(
             if (cmd.amount.currency != account.currency) {
                 return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
             }
-            val updated = account.copy(balance = account.balance + cmd.amount)
+            val newBalance = account.balance.plusOrNull(cmd.amount)
+                ?: return@execute BankResult.Failure(BankError.BalanceLimitExceeded(cmd.to, account.balance, cmd.amount))
+            val updated = account.copy(balance = newBalance)
             val tx = Transaction(
                 transactionIdGenerator.next(),
                 cmd.key,
@@ -133,8 +135,10 @@ class BankService(
             if (from.balance < cmd.amount) {
                 return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, from.balance, cmd.amount))
             }
+            val newToBalance = to.balance.plusOrNull(cmd.amount)
+                ?: return@execute BankResult.Failure(BankError.BalanceLimitExceeded(cmd.to, to.balance, cmd.amount))
             val updatedFrom = from.copy(balance = from.balance - cmd.amount)
-            val updatedTo = to.copy(balance = to.balance + cmd.amount)
+            val updatedTo = to.copy(balance = newToBalance)
             val tx = Transaction(
                 transactionIdGenerator.next(),
                 cmd.key,

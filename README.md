@@ -34,7 +34,8 @@ Short form; the options considered and the reasoning are in
 
 - **Project shape (4.1):** a Gradle library with tests, not a server. Scenario tests act as the demo.
 - **Money (4.2):** `Long` minor units inside a `Money` value type. Exact, overflow-checked
-  (`Math.addExact`), carries its currency. Limit: nothing below one minor unit. Interest or FX would be
+  (`Math.addExact`), carries its currency. A deposit or transfer that would push a balance past
+  `Long.MAX_VALUE` minor units returns `BalanceLimitExceeded`. Limit: nothing below one minor unit. Interest or FX would be
   computed in `BigDecimal` and rounded with an explicit `RoundingMode` when posted.
 - **Currency (4.3):** every `Money` and `Account` has a currency; mixing currencies is rejected
   (`CurrencyMismatch`). No FX.
