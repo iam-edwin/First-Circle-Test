@@ -20,34 +20,51 @@ import kotlin.test.fail
 
 class ConcurrencyTest {
     @RepeatedTest(20) fun `concurrent withdrawals never overdraw`() {
-        val bank = TestBank(); val a = bank.open(deposit = sgd("100.00"))
+        val bank = TestBank()
+        val a = bank.open(deposit = sgd("100.00"))
         val successes = AtomicInteger()
         runConcurrently(50) { if (bank.service.withdraw(Withdraw(key(), a.number, sgd("10.00"))) is BankResult.Success) successes.incrementAndGet() }
-        assertEquals(10, successes.get()); assertEquals(sgd("0.00"), bank.service.balanceOf(a.number).getOrFail()); bank.assertBalanceMatchesHistory(a.number)
+
+        assertEquals(10, successes.get())
+        assertEquals(sgd("0.00"), bank.service.balanceOf(a.number).getOrFail())
+        bank.assertBalanceMatchesHistory(a.number)
     }
 
     @Test fun `random concurrent transfers conserve total money`() {
-        val bank = TestBank(); val accs = List(5) { bank.open(deposit = sgd("1000.00")) }.map { it.number }
-        runConcurrently(16) { repeat(500) { val (f, t) = accs.shuffled().take(2); bank.service.transfer(Transfer(key(), f, t, Money((1L..5000L).random(), SGD))) } }
+        val bank = TestBank()
+        val accs = List(5) { bank.open(deposit = sgd("1000.00")) }.map { it.number }
+        runConcurrently(16) {
+            repeat(500) {
+                val (f, t) = accs.shuffled().take(2)
+                bank.service.transfer(Transfer(key(), f, t, Money((1L..5000L).random(), SGD)))
+            }
+        }
+
         assertEquals(sgd("5000.00"), accs.map { bank.service.balanceOf(it).getOrFail() }.reduce(Money::plus))
         accs.forEach { bank.assertBalanceMatchesHistory(it) }
     }
 
     @Test fun `same key submitted concurrently moves money once`() {
-        val bank = TestBank(); val a = bank.open(); val cmd = Withdraw(key(), a.number, sgd("10.00"))
+        val bank = TestBank()
+        val a = bank.open()
+        val cmd = Withdraw(key(), a.number, sgd("10.00"))
         val results = ConcurrentLinkedQueue<BankResult<Transaction>>()
         runConcurrently(20) { results += bank.service.withdraw(cmd) }
         val success = results.filterIsInstance<BankResult.Success<Transaction>>().distinct().single()
+
         assertTrue(results.all { it == success || it == BankResult.Failure(BankError.RequestInProgress(cmd.key)) })
         assertEquals(sgd("90.00"), bank.service.balanceOf(a.number).getOrFail())
         bank.assertBalanceMatchesHistory(a.number)
     }
 
     @Test fun `opposing transfers do not deadlock`() {
-        val bank = TestBank(); val a = bank.open(deposit = sgd("1000000.00")).number; val b = bank.open(deposit = sgd("1000000.00")).number
+        val bank = TestBank()
+        val a = bank.open(deposit = sgd("1000000.00")).number
+        val b = bank.open(deposit = sgd("1000000.00")).number
         runConcurrently(16, timeoutSeconds = 10) { i -> repeat(1000) {
             if (i % 2 == 0) bank.service.transfer(Transfer(key(), a, b, sgd("0.01"))) else bank.service.transfer(Transfer(key(), b, a, sgd("0.01")))
         } }
+
         assertEquals(sgd("2000000.00"), bank.service.balanceOf(a).getOrFail() + bank.service.balanceOf(b).getOrFail())
         bank.assertBalanceMatchesHistory(a)
         bank.assertBalanceMatchesHistory(b)

@@ -26,7 +26,19 @@ class InMemoryTransactionRepositoryTest {
     private fun deposit(to: AccountNumber) = tx(TransactionType.DEPOSIT, null, to)
     private fun withdrawal(from: AccountNumber) = tx(TransactionType.WITHDRAWAL, from, null)
 
-    @Test fun `transfer appears in both histories`() { repo.append(transfer(A, B)); assertEquals(1, repo.findByAccount(A).size); assertEquals(1, repo.findByAccount(B).size) }
-    @Test fun `history is in append order`() { val t1 = deposit(A); val t2 = withdrawal(A); repo.append(t1); repo.append(t2); assertEquals(listOf(t1, t2), repo.findByAccount(A)) }
+    @Test fun `transfer appears in both histories`() {
+        repo.append(transfer(A, B))
+
+        assertEquals(1, repo.findByAccount(A).size)
+        assertEquals(1, repo.findByAccount(B).size)
+    }
+    @Test fun `history is in append order`() {
+        val t1 = deposit(A)
+        val t2 = withdrawal(A)
+        repo.append(t1)
+        repo.append(t2)
+
+        assertEquals(listOf(t1, t2), repo.findByAccount(A))
+    }
     @Test fun `unknown account has empty history`() = assertEquals(emptyList(), repo.findByAccount(A))
 }
