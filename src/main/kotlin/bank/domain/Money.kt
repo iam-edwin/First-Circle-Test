@@ -37,14 +37,17 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
         private const val MAX_INTEGER_DIGITS = 19
 
         fun of(amount: BigDecimal, currency: Currency): Money {
-            val normalized = amount.stripTrailingZeros()
-            require(normalized.scale() <= currency.defaultFractionDigits) {
-                "Amount $amount cannot be represented exactly in ${currency.currencyCode} minor units"
-            }
-            require(normalized.precision() - normalized.scale() <= MAX_INTEGER_DIGITS) {
-                "Amount $amount is too large for ${currency.currencyCode} minor units"
-            }
             val minorUnits = try {
+                // stripTrailingZeros() can itself overflow the scale (e.g. 100E+2147483647), so it runs
+                // inside the try. The digit checks are cheap and run before setScale, which can take
+                // seconds on an extreme exponent; they use Long so precision - scale cannot overflow.
+                val normalized = amount.stripTrailingZeros()
+                require(normalized.scale() <= currency.defaultFractionDigits) {
+                    "Amount $amount cannot be represented exactly in ${currency.currencyCode} minor units"
+                }
+                require(normalized.precision().toLong() - normalized.scale() <= MAX_INTEGER_DIGITS) {
+                    "Amount $amount is too large for ${currency.currencyCode} minor units"
+                }
                 amount.setScale(currency.defaultFractionDigits, RoundingMode.UNNECESSARY).unscaledValue().longValueExact()
             } catch (e: ArithmeticException) {
                 throw IllegalArgumentException(

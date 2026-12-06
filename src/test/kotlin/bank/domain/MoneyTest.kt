@@ -1,6 +1,7 @@
 package bank.domain
 
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.time.Duration
 import java.util.Currency
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
@@ -90,5 +91,12 @@ class MoneyTest {
         assertTimeoutPreemptively(Duration.ofSeconds(1)) {
             assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("1E-100000000"), sgd) }
         }
+    }
+
+    @Test fun `exponents at the edge of the int range are rejected as bad input`() {
+        // stripTrailingZeros() itself overflows the scale for these, and precision - scale can overflow Int.
+        assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("100E+2147483647"), sgd) }
+        assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal(BigInteger.TEN, Int.MIN_VALUE), sgd) }
+        assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal(BigInteger.ONE, Int.MIN_VALUE + 1), sgd) }
     }
 }
