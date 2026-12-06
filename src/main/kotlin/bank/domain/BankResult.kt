@@ -10,6 +10,7 @@ sealed interface BankResult<out T> {
 sealed interface BankError {
     data class AccountNotFound(val number: AccountNumber) : BankError
     data class InsufficientFunds(val number: AccountNumber, val balance: Money, val requested: Money) : BankError
+
     /** Crediting [requested] would push [balance] past [Long.MAX_VALUE] minor units. */
     data class BalanceLimitExceeded(val number: AccountNumber, val balance: Money, val requested: Money) : BankError
     data class CurrencyMismatch(val expected: Currency, val actual: Currency) : BankError

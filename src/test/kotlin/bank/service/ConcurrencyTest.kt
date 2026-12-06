@@ -19,11 +19,19 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class ConcurrencyTest {
-    @RepeatedTest(20) fun `concurrent withdrawals never overdraw`() {
+    @RepeatedTest(20)
+    fun `concurrent withdrawals never overdraw`() {
         val bank = TestBank()
         val a = bank.open(deposit = sgd("100.00"))
         val successes = AtomicInteger()
-        runConcurrently(50) { if (bank.service.withdraw(Withdraw(key(), a.number, sgd("10.00"))) is BankResult.Success) successes.incrementAndGet() }
+        runConcurrently(50) {
+            if (bank.service.withdraw(
+                    Withdraw(key(), a.number, sgd("10.00")),
+                ) is BankResult.Success
+            ) {
+                successes.incrementAndGet()
+            }
+        }
 
         assertEquals(10, successes.get())
         assertEquals(sgd("0.00"), bank.service.balanceOf(a.number).getOrFail())
@@ -37,7 +45,10 @@ class ConcurrencyTest {
         runConcurrently(16) {
             repeat(500) {
                 val (f, t) = accs.shuffled().take(2)
-                if (bank.service.transfer(Transfer(key(), f, t, Money((1L..5000L).random(), SGD))) is BankResult.Success) {
+                if (bank.service.transfer(
+                        Transfer(key(), f, t, Money((1L..5000L).random(), SGD)),
+                    ) is BankResult.Success
+                ) {
                     successes.incrementAndGet()
                 }
             }
@@ -48,7 +59,8 @@ class ConcurrencyTest {
         accs.forEach { bank.assertBalanceMatchesHistory(it) }
     }
 
-    @RepeatedTest(20) fun `same key submitted concurrently moves money once`() {
+    @RepeatedTest(20)
+    fun `same key submitted concurrently moves money once`() {
         val bank = TestBank()
         val a = bank.open()
         val cmd = Withdraw(key(), a.number, sgd("10.00"))
@@ -68,7 +80,13 @@ class ConcurrencyTest {
         val successes = AtomicInteger()
         runConcurrently(16, timeoutSeconds = 10) { i ->
             repeat(1000) {
-                val transfer = if (i % 2 == 0) Transfer(key(), a, b, sgd("0.01")) else Transfer(key(), b, a, sgd("0.01"))
+                val transfer = if (i % 2 ==
+                    0
+                ) {
+                    Transfer(key(), a, b, sgd("0.01"))
+                } else {
+                    Transfer(key(), b, a, sgd("0.01"))
+                }
                 if (bank.service.transfer(transfer) is BankResult.Success) successes.incrementAndGet()
             }
         }

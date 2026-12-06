@@ -5,7 +5,7 @@ import bank.domain.BankResult
 import bank.domain.IdempotencyKey
 
 interface IdempotencyStore {
-    fun reserve(key: IdempotencyKey, command: BankCommand): Reservation   // atomic
+    fun reserve(key: IdempotencyKey, command: BankCommand): Reservation // atomic
     fun complete(key: IdempotencyKey, result: BankResult<*>)
     fun release(key: IdempotencyKey)
 }

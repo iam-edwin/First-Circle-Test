@@ -11,10 +11,13 @@ class InMemoryUnitOfWorkTest {
         val unitOfWork = InMemoryUnitOfWork()
 
         assertFalse(unitOfWork.isActive)
-        assertEquals(42, unitOfWork.execute {
-            assertTrue(unitOfWork.isActive)
-            42
-        })
+        assertEquals(
+            42,
+            unitOfWork.execute {
+                assertTrue(unitOfWork.isActive)
+                42
+            },
+        )
 
         assertFalse(unitOfWork.isActive)
     }

@@ -8,9 +8,9 @@ import bank.domain.BankResult
 import bank.domain.Deposit
 import bank.domain.Money
 import bank.domain.OpenAccount
-import bank.domain.Transfer
 import bank.domain.Transaction
 import bank.domain.TransactionType
+import bank.domain.Transfer
 import bank.domain.Withdraw
 import bank.repository.AccountRepository
 import bank.repository.IdempotencyStore
@@ -74,7 +74,9 @@ class BankService(
                 return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
             }
             val newBalance = account.balance.plusOrNull(cmd.amount)
-                ?: return@execute BankResult.Failure(BankError.BalanceLimitExceeded(cmd.to, account.balance, cmd.amount))
+                ?: return@execute BankResult.Failure(
+                    BankError.BalanceLimitExceeded(cmd.to, account.balance, cmd.amount),
+                )
             val updated = account.copy(balance = newBalance)
             val tx = Transaction(
                 transactionIdGenerator.next(),
@@ -158,8 +160,13 @@ class BankService(
     private fun <T> idempotent(cmd: BankCommand, operation: () -> BankResult<T>): BankResult<T> {
         when (val r = idempotencyStore.reserve(cmd.key, cmd)) {
             Reservation.Reserved -> Unit
-            is Reservation.Replay -> @Suppress("UNCHECKED_CAST") return r.result as BankResult<T>
+
+            is Reservation.Replay ->
+                @Suppress("UNCHECKED_CAST")
+                return r.result as BankResult<T>
+
             Reservation.Conflict -> return BankResult.Failure(BankError.IdempotencyConflict(cmd.key))
+
             Reservation.InProgress -> return BankResult.Failure(BankError.RequestInProgress(cmd.key))
         }
         try {

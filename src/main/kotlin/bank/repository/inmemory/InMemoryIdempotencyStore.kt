@@ -25,14 +25,17 @@ class InMemoryIdempotencyStore : IdempotencyStore {
                     outcome = Reservation.Reserved
                     InProgress(command)
                 }
+
                 existing.command != command -> {
                     outcome = Reservation.Conflict
                     existing
                 }
+
                 existing is Completed -> {
                     outcome = Reservation.Replay(existing.result)
                     existing
                 }
+
                 else -> {
                     outcome = Reservation.InProgress
                     existing

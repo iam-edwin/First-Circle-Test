@@ -27,7 +27,9 @@ class AccountNumberTest {
     }
 
     @Test fun `fromSequence rejects out of range`() {
-        listOf(0L, 1_000_000_000L).forEach { assertFailsWith<IllegalArgumentException> { AccountNumber.fromSequence(it) } }
+        listOf(0L, 1_000_000_000L).forEach {
+            assertFailsWith<IllegalArgumentException> { AccountNumber.fromSequence(it) }
+        }
     }
 
     @Test fun `orders by value`() = assertTrue(AccountNumber.fromSequence(1) < AccountNumber.fromSequence(2))

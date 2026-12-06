@@ -17,7 +17,9 @@ data class Transaction(
         require(amount.isPositive) { "Transaction amount must be positive: $amount" }
         when (type) {
             TransactionType.DEPOSIT -> require(from == null && to != null) { "DEPOSIT requires only 'to'" }
+
             TransactionType.WITHDRAWAL -> require(from != null && to == null) { "WITHDRAWAL requires only 'from'" }
+
             TransactionType.TRANSFER -> {
                 require(from != null && to != null) { "TRANSFER requires 'from' and 'to'" }
                 require(from != to) { "TRANSFER requires distinct accounts" }

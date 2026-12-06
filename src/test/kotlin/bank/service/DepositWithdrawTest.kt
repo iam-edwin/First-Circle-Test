@@ -30,20 +30,28 @@ class DepositWithdrawTest {
     @Test fun `deposit to unknown account`() {
         val n = AccountNumber.fromSequence(999)
 
-        assertEquals(BankResult.Failure(BankError.AccountNotFound(n)), bank.service.deposit(Deposit(key(), n, sgd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.AccountNotFound(n)),
+            bank.service.deposit(Deposit(key(), n, sgd("1.00"))),
+        )
     }
 
     @Test fun `deposit in another currency is rejected`() {
         val a = bank.open()
 
-        assertEquals(BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)), bank.service.deposit(Deposit(key(), a.number, usd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)),
+            bank.service.deposit(Deposit(key(), a.number, usd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 
     @Test fun `deposit past the balance limit returns BalanceLimitExceeded, changes nothing and replays`() {
         val a = bank.open(deposit = Money(Long.MAX_VALUE - 10, SGD))
         val cmd = Deposit(key(), a.number, Money(11, SGD))
-        val expected = BankResult.Failure(BankError.BalanceLimitExceeded(a.number, Money(Long.MAX_VALUE - 10, SGD), Money(11, SGD)))
+        val expected = BankResult.Failure(
+            BankError.BalanceLimitExceeded(a.number, Money(Long.MAX_VALUE - 10, SGD), Money(11, SGD)),
+        )
 
         assertEquals(expected, bank.service.deposit(cmd))
         assertEquals(expected, bank.service.deposit(cmd))
@@ -57,7 +65,12 @@ class DepositWithdrawTest {
         val first = bank.service.deposit(cmd)
         bank.service.withdraw(Withdraw(key(), a.number, Money(100, SGD))).getOrFail()
 
-        assertEquals(BankResult.Failure(BankError.BalanceLimitExceeded(a.number, Money(Long.MAX_VALUE - 10, SGD), Money(11, SGD))), first)
+        assertEquals(
+            BankResult.Failure(
+                BankError.BalanceLimitExceeded(a.number, Money(Long.MAX_VALUE - 10, SGD), Money(11, SGD)),
+            ),
+            first,
+        )
         assertEquals(first, bank.service.deposit(cmd))
         assertEquals(Money(Long.MAX_VALUE - 110, SGD), bank.service.balanceOf(a.number).getOrFail())
     }
@@ -114,13 +127,19 @@ class DepositWithdrawTest {
     @Test fun `withdraw from unknown account`() {
         val n = AccountNumber.fromSequence(999)
 
-        assertEquals(BankResult.Failure(BankError.AccountNotFound(n)), bank.service.withdraw(Withdraw(key(), n, sgd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.AccountNotFound(n)),
+            bank.service.withdraw(Withdraw(key(), n, sgd("1.00"))),
+        )
     }
 
     @Test fun `withdraw in another currency`() {
         val a = bank.open()
 
-        assertEquals(BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)), bank.service.withdraw(Withdraw(key(), a.number, usd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)),
+            bank.service.withdraw(Withdraw(key(), a.number, usd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 }

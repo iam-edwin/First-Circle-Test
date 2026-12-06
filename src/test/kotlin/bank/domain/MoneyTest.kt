@@ -1,15 +1,15 @@
 package bank.domain
 
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.time.Duration
 import java.util.Currency
-import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MoneyTest {
@@ -18,7 +18,9 @@ class MoneyTest {
     private val usd = Currency.getInstance("USD")
     private val kwd = Currency.getInstance("KWD")
 
-    @Test fun `negative amount is rejected`() { assertFailsWith<IllegalArgumentException> { Money(-1, sgd) } }
+    @Test fun `negative amount is rejected`() {
+        assertFailsWith<IllegalArgumentException> { Money(-1, sgd) }
+    }
 
     @Test fun `zero is allowed but not positive`() {
         assertFalse(Money(0, sgd).isPositive)
@@ -30,14 +32,26 @@ class MoneyTest {
     }
 
     @Test fun `converts SGD`() = assertEquals(Money(2345, sgd), Money.of(BigDecimal("23.45"), sgd))
+
     @Test fun `fewer decimals are padded`() = assertEquals(Money(2340, sgd), Money.of(BigDecimal("23.4"), sgd))
-    @Test fun `trailing zeros are exact and accepted`() = assertEquals(Money(2345, sgd), Money.of(BigDecimal("23.450"), sgd))
-    @Test fun `scientific notation is just a value`() = assertEquals(Money(100000, sgd), Money.of(BigDecimal("1E+3"), sgd))
+
+    @Test fun `trailing zeros are exact and accepted`() = assertEquals(
+        Money(2345, sgd),
+        Money.of(BigDecimal("23.450"), sgd),
+    )
+
+    @Test fun `scientific notation is just a value`() = assertEquals(
+        Money(100000, sgd),
+        Money.of(BigDecimal("1E+3"), sgd),
+    )
+
     @Test fun `JPY has no decimals`() = assertEquals(Money(1500, jpy), Money.of(BigDecimal("1500"), jpy))
+
     @Test fun `JPY accepts Long MAX_VALUE yen, one more is rejected`() {
         assertEquals(Money(Long.MAX_VALUE, jpy), Money.of(BigDecimal("9223372036854775807"), jpy))
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("9223372036854775808"), jpy) }
     }
+
     @Test fun `KWD has three decimals`() = assertEquals(Money(1234, kwd), Money.of(BigDecimal("1.234"), kwd))
 
     @Test fun `amounts needing rounding are rejected, not rounded`() {
@@ -66,7 +80,9 @@ class MoneyTest {
         assertEquals(Money(50, sgd), Money(100, sgd) - Money(50, sgd))
     }
 
-    @Test fun `mixing currencies throws`() { assertFailsWith<IllegalArgumentException> { Money(1, sgd) + Money(1, usd) } }
+    @Test fun `mixing currencies throws`() {
+        assertFailsWith<IllegalArgumentException> { Money(1, sgd) + Money(1, usd) }
+    }
 
     @Test fun `overflow throws ArithmeticException`() {
         assertFailsWith<ArithmeticException> { Money(Long.MAX_VALUE, sgd) + Money(1, sgd) }
@@ -77,7 +93,9 @@ class MoneyTest {
         assertNull(Money(Long.MAX_VALUE, sgd).plusOrNull(Money(1, sgd)))
     }
 
-    @Test fun `negative result throws`() { assertFailsWith<IllegalArgumentException> { Money(1, sgd) - Money(2, sgd) } }
+    @Test fun `negative result throws`() {
+        assertFailsWith<IllegalArgumentException> { Money(1, sgd) - Money(2, sgd) }
+    }
 
     @Test fun `compares same currency`() {
         assertTrue(Money(1, sgd) < Money(2, sgd))

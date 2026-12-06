@@ -45,8 +45,13 @@ class OpenAccountTest {
 
     @Test fun `duplicate account number fails before any write`() {
         val second = BankService(
-            bank.unitOfWork, bank.accountRepository, bank.transactionRepository, InMemoryIdempotencyStore(),
-            SequentialAccountNumberGenerator(), SequentialTransactionIdGenerator(), Clock.fixed(T0, ZoneOffset.UTC),
+            bank.unitOfWork,
+            bank.accountRepository,
+            bank.transactionRepository,
+            InMemoryIdempotencyStore(),
+            SequentialAccountNumberGenerator(),
+            SequentialTransactionIdGenerator(),
+            Clock.fixed(T0, ZoneOffset.UTC),
         )
         val first = bank.open(deposit = sgd("100.00"))
 
@@ -60,7 +65,8 @@ class OpenAccountTest {
 
     // SEPARATE_THREAD: a leaked lock parks the reader in ReentrantLock.lock(), which ignores the
     // interrupt that the default same-thread timeout sends, so only a separate thread can fail it.
-    @Test @Timeout(value = 30, threadMode = SEPARATE_THREAD)
+    @Test
+    @Timeout(value = 30, threadMode = SEPARATE_THREAD)
     fun `two services racing for one account number write one opening deposit`() {
         // Both services hand out number 1. The barrier holds both requests after planning and before
         // the first write, so they reach the write phase together on every run. Different owners
@@ -72,15 +78,22 @@ class OpenAccountTest {
         }
         val services = List(2) {
             BankService(
-                bank.unitOfWork, bank.accountRepository, bank.transactionRepository, InMemoryIdempotencyStore(),
-                SequentialAccountNumberGenerator(), transactionIdGenerator, Clock.fixed(T0, ZoneOffset.UTC),
+                bank.unitOfWork,
+                bank.accountRepository,
+                bank.transactionRepository,
+                InMemoryIdempotencyStore(),
+                SequentialAccountNumberGenerator(),
+                transactionIdGenerator,
+                Clock.fixed(T0, ZoneOffset.UTC),
             )
         }
 
         val outcomes = services
             .zip(listOf("Ann", "Bob"))
             .map { (service, owner) ->
-                CompletableFuture.supplyAsync { runCatching { service.openAccount(OpenAccount(key(), owner, sgd("100.00"))) } }
+                CompletableFuture.supplyAsync {
+                    runCatching { service.openAccount(OpenAccount(key(), owner, sgd("100.00"))) }
+                }
             }
             .map { it.get(10, SECONDS) }
 

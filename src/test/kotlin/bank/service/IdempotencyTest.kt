@@ -29,10 +29,8 @@ class ThrowingOnceTransactionIdGenerator : TransactionIdGenerator {
     }
 }
 
-class BlockingOnceTransactionIdGenerator(
-    private val entered: CountDownLatch,
-    private val release: CountDownLatch,
-) : TransactionIdGenerator {
+class BlockingOnceTransactionIdGenerator(private val entered: CountDownLatch, private val release: CountDownLatch) :
+    TransactionIdGenerator {
     private val delegate = SequentialTransactionIdGenerator()
     private val armed = AtomicBoolean(false)
     fun arm() = armed.set(true)
@@ -62,8 +60,8 @@ class IdempotencyTest {
         val first = bank.service.openAccount(cmd).getOrFail()
         bank.service.deposit(Deposit(key(), first.number, sgd("5.00")))
 
-        assertEquals(first, bank.service.openAccount(cmd).getOrFail())                       // balance still 100.00 in the replay
-        assertEquals(AccountNumber.fromSequence(2), bank.open().number)                      // no second account was opened
+        assertEquals(first, bank.service.openAccount(cmd).getOrFail()) // balance still 100.00 in the replay
+        assertEquals(AccountNumber.fromSequence(2), bank.open().number) // no second account was opened
     }
 
     @Test fun `a failure replays as the same failure even after funds arrive (no ghost success)`() {
@@ -82,7 +80,10 @@ class IdempotencyTest {
         val k = key()
         bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
 
-        assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.deposit(Deposit(k, a.number, sgd("20.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.IdempotencyConflict(k)),
+            bank.service.deposit(Deposit(k, a.number, sgd("20.00"))),
+        )
         assertEquals(sgd("110.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 
@@ -109,7 +110,10 @@ class IdempotencyTest {
         val k = key()
         bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
 
-        assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.withdraw(Withdraw(k, a.number, sgd("10.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.IdempotencyConflict(k)),
+            bank.service.withdraw(Withdraw(k, a.number, sgd("10.00"))),
+        )
         assertEquals(sgd("110.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 

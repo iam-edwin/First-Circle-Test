@@ -68,7 +68,12 @@ class BankScenarioTest {
         // Both histories tell the same story
         val annHistory = bank.transactionsOf(ann).getOrFail()
         assertEquals(
-            listOf(TransactionType.DEPOSIT, TransactionType.DEPOSIT, TransactionType.WITHDRAWAL, TransactionType.TRANSFER),
+            listOf(
+                TransactionType.DEPOSIT,
+                TransactionType.DEPOSIT,
+                TransactionType.WITHDRAWAL,
+                TransactionType.TRANSFER,
+            ),
             annHistory.map { it.type },
         )
         assertEquals(

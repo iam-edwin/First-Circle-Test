@@ -33,11 +33,14 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
         return amountInMinorUnits.compareTo(other.amountInMinorUnits)
     }
 
-    override fun toString(): String =
-        "${currency.currencyCode} ${BigDecimal.valueOf(amountInMinorUnits, currency.defaultFractionDigits).toPlainString()}"
+    override fun toString(): String = "${currency.currencyCode} ${BigDecimal.valueOf(
+        amountInMinorUnits,
+        currency.defaultFractionDigits,
+    ).toPlainString()}"
 
-    private fun requireSameCurrency(other: Money) =
-        require(currency == other.currency) { "Currency mismatch: ${currency.currencyCode} vs ${other.currency.currencyCode}" }
+    private fun requireSameCurrency(other: Money) = require(currency == other.currency) {
+        "Currency mismatch: ${currency.currencyCode} vs ${other.currency.currencyCode}"
+    }
 
     companion object {
         private const val MAX_INTEGER_DIGITS = 19
@@ -55,10 +58,14 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
                 require(normalized.precision().toLong() - normalized.scale() <= MAX_INTEGER_DIGITS) {
                     "Amount $amount is too large for ${currency.currencyCode} minor units"
                 }
-                amount.setScale(currency.defaultFractionDigits, RoundingMode.UNNECESSARY).unscaledValue().longValueExact()
+                amount.setScale(
+                    currency.defaultFractionDigits,
+                    RoundingMode.UNNECESSARY,
+                ).unscaledValue().longValueExact()
             } catch (e: ArithmeticException) {
                 throw IllegalArgumentException(
-                    "Amount $amount cannot be represented exactly in ${currency.currencyCode} minor units", e,
+                    "Amount $amount cannot be represented exactly in ${currency.currencyCode} minor units",
+                    e,
                 )
             }
             return Money(minorUnits, currency)

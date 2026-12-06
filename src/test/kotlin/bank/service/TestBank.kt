@@ -42,8 +42,13 @@ class TestBank(transactionIdGenerator: TransactionIdGenerator = SequentialTransa
     val transactionRepository = InMemoryTransactionRepository()
     val idempotencyStore = InMemoryIdempotencyStore()
     val service = BankService(
-        unitOfWork, accountRepository, transactionRepository, idempotencyStore,
-        SequentialAccountNumberGenerator(), transactionIdGenerator, Clock.fixed(T0, ZoneOffset.UTC),
+        unitOfWork,
+        accountRepository,
+        transactionRepository,
+        idempotencyStore,
+        SequentialAccountNumberGenerator(),
+        transactionIdGenerator,
+        Clock.fixed(T0, ZoneOffset.UTC),
     )
 
     fun open(owner: String = "Ann", deposit: Money = sgd("100.00")): Account =

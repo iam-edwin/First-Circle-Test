@@ -4,7 +4,8 @@ sealed interface BankCommand {
     val key: IdempotencyKey
 }
 
-data class OpenAccount(override val key: IdempotencyKey, val ownerName: String, val initialDeposit: Money) : BankCommand {
+data class OpenAccount(override val key: IdempotencyKey, val ownerName: String, val initialDeposit: Money) :
+    BankCommand {
     init {
         requireValidOwnerName(ownerName)
         require(initialDeposit.isPositive) { "Initial deposit must be positive: $initialDeposit" }

@@ -1,22 +1,22 @@
 package bank.domain
 
+import bank.domain.TransactionType.DEPOSIT
+import bank.domain.TransactionType.TRANSFER
+import bank.domain.TransactionType.WITHDRAWAL
 import java.time.Instant
 import java.util.Currency
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import bank.domain.TransactionType.DEPOSIT
-import bank.domain.TransactionType.TRANSFER
-import bank.domain.TransactionType.WITHDRAWAL
+
+private val SGD = Currency.getInstance("SGD")
+private val T0 = Instant.parse("2026-01-01T00:00:00Z")
+private val A = AccountNumber.fromSequence(1)
+private val B = AccountNumber.fromSequence(2)
+private val K = IdempotencyKey("k")
 
 class DomainTypesTest {
-    private val SGD = Currency.getInstance("SGD")
-    private val T0 = Instant.parse("2026-01-01T00:00:00Z")
-    private val A = AccountNumber.fromSequence(1)
-    private val B = AccountNumber.fromSequence(2)
-    private val K = IdempotencyKey("k")
-
     @Test fun `idempotency key must be non-blank and at most 255 chars`() {
         assertFailsWith<IllegalArgumentException> { IdempotencyKey("") }
         assertFailsWith<IllegalArgumentException> { IdempotencyKey("  ") }

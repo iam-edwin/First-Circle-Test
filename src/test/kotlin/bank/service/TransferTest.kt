@@ -6,9 +6,9 @@ import bank.domain.BankResult
 import bank.domain.Money
 import bank.domain.Transaction
 import bank.domain.TransactionId
+import bank.domain.TransactionType.TRANSFER
 import bank.domain.Transfer
 import bank.domain.Withdraw
-import bank.domain.TransactionType.TRANSFER
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,7 +74,9 @@ class TransferTest {
         val b = bank.open(deposit = Money(Long.MAX_VALUE - 5, SGD))
 
         assertEquals(
-            BankResult.Failure(BankError.BalanceLimitExceeded(b.number, Money(Long.MAX_VALUE - 5, SGD), Money(10, SGD))),
+            BankResult.Failure(
+                BankError.BalanceLimitExceeded(b.number, Money(Long.MAX_VALUE - 5, SGD), Money(10, SGD)),
+            ),
             bank.service.transfer(Transfer(key(), a.number, b.number, Money(10, SGD))),
         )
 
@@ -91,7 +93,12 @@ class TransferTest {
         val first = bank.service.transfer(cmd)
         bank.service.withdraw(Withdraw(key(), b.number, Money(100, SGD))).getOrFail()
 
-        assertEquals(BankResult.Failure(BankError.BalanceLimitExceeded(b.number, Money(Long.MAX_VALUE - 5, SGD), Money(10, SGD))), first)
+        assertEquals(
+            BankResult.Failure(
+                BankError.BalanceLimitExceeded(b.number, Money(Long.MAX_VALUE - 5, SGD), Money(10, SGD)),
+            ),
+            first,
+        )
         assertEquals(first, bank.service.transfer(cmd))
         assertEquals(sgd("1.00"), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(Money(Long.MAX_VALUE - 105, SGD), bank.service.balanceOf(b.number).getOrFail())
@@ -120,7 +127,10 @@ class TransferTest {
     @Test fun `same account`() {
         val a = bank.open()
 
-        assertEquals(BankResult.Failure(BankError.SameAccountTransfer), bank.service.transfer(Transfer(key(), a.number, a.number, sgd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.SameAccountTransfer),
+            bank.service.transfer(Transfer(key(), a.number, a.number, sgd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 
@@ -128,7 +138,10 @@ class TransferTest {
         val a = bank.open()
         val missing = AccountNumber.fromSequence(999)
 
-        assertEquals(BankResult.Failure(BankError.AccountNotFound(missing)), bank.service.transfer(Transfer(key(), a.number, missing, sgd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.AccountNotFound(missing)),
+            bank.service.transfer(Transfer(key(), a.number, missing, sgd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 
@@ -136,7 +149,10 @@ class TransferTest {
         val b = bank.open()
         val missing = AccountNumber.fromSequence(999)
 
-        assertEquals(BankResult.Failure(BankError.AccountNotFound(missing)), bank.service.transfer(Transfer(key(), missing, b.number, sgd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.AccountNotFound(missing)),
+            bank.service.transfer(Transfer(key(), missing, b.number, sgd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(b.number).getOrFail())
     }
 
@@ -144,7 +160,10 @@ class TransferTest {
         val a = bank.open(deposit = sgd("100.00"))
         val b = bank.open(deposit = usd("10.00"))
 
-        assertEquals(BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)), bank.service.transfer(Transfer(key(), a.number, b.number, sgd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)),
+            bank.service.transfer(Transfer(key(), a.number, b.number, sgd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(usd("10.00"), bank.service.balanceOf(b.number).getOrFail())
     }
@@ -153,7 +172,10 @@ class TransferTest {
         val a = bank.open(deposit = sgd("100.00"))
         val b = bank.open(deposit = sgd("10.00"))
 
-        assertEquals(BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)), bank.service.transfer(Transfer(key(), a.number, b.number, usd("1.00"))))
+        assertEquals(
+            BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)),
+            bank.service.transfer(Transfer(key(), a.number, b.number, usd("1.00"))),
+        )
         assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
         assertEquals(sgd("10.00"), bank.service.balanceOf(b.number).getOrFail())
     }
