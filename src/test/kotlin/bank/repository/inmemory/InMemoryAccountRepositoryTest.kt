@@ -8,7 +8,9 @@ import java.util.Currency
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class InMemoryAccountRepositoryTest {
     private val SGD = Currency.getInstance("SGD")
@@ -30,4 +32,14 @@ class InMemoryAccountRepositoryTest {
         repo.insert(acc(A))
         assertEquals(mapOf(A to acc(A)), uow.execute { repo.findAllForUpdate(listOf(A, B)) })
     }
+    @Test fun `lock is held during the unit of work and released after`() {
+        repo.insert(acc(A)); uow.execute { repo.findAllForUpdate(listOf(A)); assertTrue(repo.isLocked(A)) }; assertFalse(repo.isLocked(A))
+    }
+    @Test fun `lock is released when work throws`() {
+        repo.insert(acc(A)); assertFailsWith<IllegalStateException> { uow.execute { repo.findAllForUpdate(listOf(A)); error("boom") } }; assertFalse(repo.isLocked(A))
+    }
+    @Test fun `locking twice in one unit of work does not leak a hold`() {
+        repo.insert(acc(A)); uow.execute { repo.findAllForUpdate(listOf(A)); repo.findAllForUpdate(listOf(A)) }; assertFalse(repo.isLocked(A))
+    }
+    @Test fun `missing account creates no lock entry`() { uow.execute { repo.findAllForUpdate(listOf(A)) }; assertEquals(0, repo.lockCount()) }
 }
