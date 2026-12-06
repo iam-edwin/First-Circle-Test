@@ -10,7 +10,8 @@ class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : Ac
     private val accounts = ConcurrentHashMap<AccountNumber, Account>()
     private val locks = ConcurrentHashMap<AccountNumber, ReentrantLock>()
 
-    override fun find(number: AccountNumber): Account? = accounts[number]
+    /** Unlocked peek for tests; not part of [AccountRepository], which only reads under a lock. */
+    internal fun find(number: AccountNumber): Account? = accounts[number]
 
     /**
      * Locks each existing account, in sorted order to prevent deadlock, for the rest of the unit

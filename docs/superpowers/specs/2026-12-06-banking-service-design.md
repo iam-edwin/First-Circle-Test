@@ -281,13 +281,15 @@ interface UnitOfWork {
      */
     fun <T> execute(work: () -> T): T
 }
-interface AccountRepository {
-    fun find(number: AccountNumber): Account?                    // no lock
+interface AccountRepository {             // no unlocked read: accounts are read only under a lock
     /** Locks the existing accounts among [numbers] in ascending order, held until the
      *  current unit of work ends. Missing numbers are absent from the result (not locked).
      *  Throws if called outside a unit of work. */
     fun findAllForUpdate(numbers: Collection<AccountNumber>): Map<AccountNumber, Account>
-    fun insert(account: Account)          // claims the number atomically and locks it until the unit of work ends; throws (writing nothing) if it exists
+    /** Inserts and locks the account until the unit of work ends (like a MySQL INSERT's row
+     *  lock). Claiming the number is atomic: throws, writing nothing, if it exists.
+     *  Throws if called outside a unit of work. */
+    fun insert(account: Account)
     fun update(account: Account)          // throws if number does not exist
 }
 interface TransactionRepository {
