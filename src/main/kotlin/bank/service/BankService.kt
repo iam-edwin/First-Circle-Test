@@ -127,7 +127,7 @@ class BankService(
         when (val r = idempotency.reserve(cmd.key, cmd)) {
             Reservation.Reserved -> Unit
             is Reservation.Replay -> @Suppress("UNCHECKED_CAST") return r.result as BankResult<T>
-            Reservation.Conflict -> error("not supported yet")
+            Reservation.Conflict -> return BankResult.Failure(BankError.IdempotencyConflict(cmd.key))
             Reservation.InProgress -> error("not supported yet")
         }
         return unitOfWork.execute { operation().also { idempotency.complete(cmd.key, it) } }

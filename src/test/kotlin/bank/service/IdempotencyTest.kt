@@ -34,4 +34,17 @@ class IdempotencyTest {
         assertEquals(BankResult.Failure(BankError.InsufficientFunds(a.number, sgd("50.00"), sgd("80.00"))), first)
         assertEquals(sgd("3050.00"), bank.service.balanceOf(a.number).getOrFail())
     }
+
+    @Test fun `same key with a different command conflicts`() {
+        val a = bank.open(); val k = key()
+        bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
+        assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.deposit(Deposit(k, a.number, sgd("20.00"))))
+    }
+
+    @Test fun `same key reused for a different operation type conflicts`() {          // Review Focus 5
+        val a = bank.open(); val k = key()
+        bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
+        assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.withdraw(Withdraw(k, a.number, sgd("10.00"))))
+        assertEquals(sgd("110.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
 }
