@@ -4,13 +4,31 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Currency
 
-data class Money(val amountInMinorUnits: Long, val currency: Currency) {
+data class Money(val amountInMinorUnits: Long, val currency: Currency) : Comparable<Money> {
     init {
         require(amountInMinorUnits >= 0) { "Amount must not be negative: $amountInMinorUnits" }
         require(currency.defaultFractionDigits >= 0) { "Currency ${currency.currencyCode} has no minor units" }
     }
 
     val isPositive: Boolean get() = amountInMinorUnits > 0
+
+    operator fun plus(other: Money): Money {
+        requireSameCurrency(other)
+        return Money(Math.addExact(amountInMinorUnits, other.amountInMinorUnits), currency)
+    }
+
+    operator fun minus(other: Money): Money {
+        requireSameCurrency(other)
+        return Money(Math.subtractExact(amountInMinorUnits, other.amountInMinorUnits), currency)
+    }
+
+    override fun compareTo(other: Money): Int {
+        requireSameCurrency(other)
+        return amountInMinorUnits.compareTo(other.amountInMinorUnits)
+    }
+
+    private fun requireSameCurrency(other: Money) =
+        require(currency == other.currency) { "Currency mismatch: ${currency.currencyCode} vs ${other.currency.currencyCode}" }
 
     companion object {
         fun of(amount: BigDecimal, currency: Currency): Money {

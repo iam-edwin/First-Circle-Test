@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 class MoneyTest {
     private val sgd = Currency.getInstance("SGD")
     private val jpy = Currency.getInstance("JPY")
+    private val usd = Currency.getInstance("USD")
     private val kwd = Currency.getInstance("KWD")
 
     @Test fun `negative amount is rejected`() { assertFailsWith<IllegalArgumentException> { Money(-1, sgd) } }
@@ -42,4 +43,22 @@ class MoneyTest {
     }
 
     @Test fun `zero`() = assertEquals(Money(0, sgd), Money.zero(sgd))
+
+    @Test fun `adds and subtracts`() {
+        assertEquals(Money(300, sgd), Money(100, sgd) + Money(200, sgd))
+        assertEquals(Money(50, sgd), Money(100, sgd) - Money(50, sgd))
+    }
+
+    @Test fun `mixing currencies throws`() { assertFailsWith<IllegalArgumentException> { Money(1, sgd) + Money(1, usd) } }
+
+    @Test fun `overflow throws ArithmeticException`() {
+        assertFailsWith<ArithmeticException> { Money(Long.MAX_VALUE, sgd) + Money(1, sgd) }
+    }
+
+    @Test fun `negative result throws`() { assertFailsWith<IllegalArgumentException> { Money(1, sgd) - Money(2, sgd) } }
+
+    @Test fun `compares same currency`() {
+        assertTrue(Money(1, sgd) < Money(2, sgd))
+        assertFailsWith<IllegalArgumentException> { Money(1, sgd).compareTo(Money(1, usd)) }
+    }
 }
