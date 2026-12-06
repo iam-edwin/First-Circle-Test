@@ -27,6 +27,9 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
         return amountInMinorUnits.compareTo(other.amountInMinorUnits)
     }
 
+    override fun toString(): String =
+        "${currency.currencyCode} ${BigDecimal.valueOf(amountInMinorUnits, currency.defaultFractionDigits).toPlainString()}"
+
     private fun requireSameCurrency(other: Money) =
         require(currency == other.currency) { "Currency mismatch: ${currency.currencyCode} vs ${other.currency.currencyCode}" }
 

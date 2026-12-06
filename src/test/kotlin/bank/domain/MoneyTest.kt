@@ -61,4 +61,11 @@ class MoneyTest {
         assertTrue(Money(1, sgd) < Money(2, sgd))
         assertFailsWith<IllegalArgumentException> { Money(1, sgd).compareTo(Money(1, usd)) }
     }
+
+    @Test fun `formats`() {
+        assertEquals("SGD 23.45", Money(2345, sgd).toString())
+        assertEquals("SGD 0.05", Money(5, sgd).toString())
+        assertEquals("JPY 1500", Money(1500, jpy).toString())
+        assertEquals("KWD 1.234", Money(1234, kwd).toString())
+    }
 }
