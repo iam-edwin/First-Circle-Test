@@ -104,8 +104,9 @@ class MoneyTest {
     }
 
     @Test fun `exponents at the edge of the int range are rejected as bad input`() {
-        // stripTrailingZeros() itself overflows the scale for the first; all must surface as bad input,
-        // never as ArithmeticException.
+        // stripTrailingZeros() overflows the scale for the first two; the third would overflow
+        // precision - scale in Int arithmetic. All must surface as IllegalArgumentException, never as
+        // ArithmeticException.
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("100E+2147483647"), sgd) }
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal(BigInteger.TEN, Int.MIN_VALUE), sgd) }
         assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal(BigInteger.ONE, Int.MIN_VALUE + 1), sgd) }

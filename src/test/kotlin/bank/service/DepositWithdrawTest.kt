@@ -57,6 +57,7 @@ class DepositWithdrawTest {
         val first = bank.service.deposit(cmd)
         bank.service.withdraw(Withdraw(key(), a.number, Money(100, SGD))).getOrFail()
 
+        assertEquals(BankResult.Failure(BankError.BalanceLimitExceeded(a.number, Money(Long.MAX_VALUE - 10, SGD), Money(11, SGD))), first)
         assertEquals(first, bank.service.deposit(cmd))
         assertEquals(Money(Long.MAX_VALUE - 110, SGD), bank.service.balanceOf(a.number).getOrFail())
     }
