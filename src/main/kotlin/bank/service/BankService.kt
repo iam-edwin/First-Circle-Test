@@ -74,7 +74,7 @@ class BankService(
                 transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, cmd.to, cmd.amount, clock.instant(),
             )
             // 3. Apply (writes only)
-            apply(listOf(updated), tx)
+            applyWrites(listOf(updated), tx)
             BankResult.Success(tx)
         }
     }
@@ -96,7 +96,7 @@ class BankService(
                 transactionIds.next(), cmd.key, TransactionType.WITHDRAWAL, cmd.from, null, cmd.amount, clock.instant(),
             )
             // 3. Apply (writes only)
-            apply(listOf(updated), tx)
+            applyWrites(listOf(updated), tx)
             BankResult.Success(tx)
         }
     }
@@ -124,7 +124,7 @@ class BankService(
                 transactionIds.next(), cmd.key, TransactionType.TRANSFER, cmd.from, cmd.to, cmd.amount, clock.instant(),
             )
             // 3. Apply (writes only)
-            apply(listOf(updatedFrom, updatedTo), tx)
+            applyWrites(listOf(updatedFrom, updatedTo), tx)
             BankResult.Success(tx)
         }
     }
@@ -137,6 +137,7 @@ class BankService(
             Reservation.InProgress -> return BankResult.Failure(BankError.RequestInProgress(cmd.key))
         }
         try {
+            // The operation's own unitOfWork.execute joins this one (nested execute joins), so the answer is recorded atomically with its writes.
             return unitOfWork.execute { operation().also { idempotency.complete(cmd.key, it) } }
         } catch (t: Throwable) {
             idempotency.release(cmd.key)
@@ -144,7 +145,7 @@ class BankService(
         }
     }
 
-    private fun apply(updated: List<Account>, tx: Transaction) {
+    private fun applyWrites(updated: List<Account>, tx: Transaction) {
         updated.forEach { accounts.update(it) }
         transactions.append(tx)
     }
