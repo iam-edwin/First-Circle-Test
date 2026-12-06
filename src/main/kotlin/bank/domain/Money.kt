@@ -34,7 +34,16 @@ data class Money(val amountInMinorUnits: Long, val currency: Currency) : Compara
         require(currency == other.currency) { "Currency mismatch: ${currency.currencyCode} vs ${other.currency.currencyCode}" }
 
     companion object {
+        private const val MAX_INTEGER_DIGITS = 19
+
         fun of(amount: BigDecimal, currency: Currency): Money {
+            val normalized = amount.stripTrailingZeros()
+            require(normalized.scale() <= currency.defaultFractionDigits) {
+                "Amount $amount cannot be represented exactly in ${currency.currencyCode} minor units"
+            }
+            require(normalized.precision() - normalized.scale() <= MAX_INTEGER_DIGITS) {
+                "Amount $amount is too large for ${currency.currencyCode} minor units"
+            }
             val minorUnits = try {
                 amount.setScale(currency.defaultFractionDigits, RoundingMode.UNNECESSARY).unscaledValue().longValueExact()
             } catch (e: ArithmeticException) {

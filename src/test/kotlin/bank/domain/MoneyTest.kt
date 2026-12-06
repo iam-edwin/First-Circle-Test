@@ -1,7 +1,9 @@
 package bank.domain
 
 import java.math.BigDecimal
+import java.time.Duration
 import java.util.Currency
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -67,5 +69,17 @@ class MoneyTest {
         assertEquals("SGD 0.05", Money(5, sgd).toString())
         assertEquals("JPY 1500", Money(1500, jpy).toString())
         assertEquals("KWD 1.234", Money(1234, kwd).toString())
+    }
+
+    @Test fun `huge positive exponent is rejected quickly`() {
+        assertTimeoutPreemptively(Duration.ofSeconds(1)) {
+            assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("1E+100000000"), sgd) }
+        }
+    }
+
+    @Test fun `huge negative exponent is rejected quickly`() {
+        assertTimeoutPreemptively(Duration.ofSeconds(1)) {
+            assertFailsWith<IllegalArgumentException> { Money.of(BigDecimal("1E-100000000"), sgd) }
+        }
     }
 }
