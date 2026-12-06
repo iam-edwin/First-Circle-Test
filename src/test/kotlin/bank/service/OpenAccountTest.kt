@@ -10,9 +10,13 @@ import bank.repository.inmemory.InMemoryIdempotencyStore
 import java.time.Clock
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 
 class OpenAccountTest {
@@ -49,5 +53,33 @@ class OpenAccountTest {
 
         assertEquals(sgd("100.00"), bank.service.balanceOf(first.number).getOrFail())
         assertEquals(1, bank.service.transactionsOf(first.number).getOrFail().size)
+    }
+
+    @Test fun `two services racing for one account number write one opening deposit`() {
+        // Both services hand out number 1. The barrier holds both requests after planning and before
+        // the first write, so they reach the write phase together on every run.
+        val barrier = CyclicBarrier(2)
+        val delegate = SequentialTransactionIdGenerator()
+        val transactionIdGenerator = object : TransactionIdGenerator {
+            override fun next(): TransactionId = delegate.next().also { barrier.await(5, SECONDS) }
+        }
+        val services = List(2) {
+            BankService(
+                bank.unitOfWork, bank.accountRepository, bank.transactionRepository, InMemoryIdempotencyStore(),
+                SequentialAccountNumberGenerator(), transactionIdGenerator, Clock.fixed(T0, ZoneOffset.UTC),
+            )
+        }
+
+        val outcomes = services
+            .map { service ->
+                CompletableFuture.supplyAsync { runCatching { service.openAccount(OpenAccount(key(), "Ann", sgd("100.00"))) } }
+            }
+            .map { it.get(10, SECONDS) }
+
+        assertEquals(1, outcomes.count { it.isSuccess })
+        assertIs<IllegalStateException>(outcomes.single { it.isFailure }.exceptionOrNull())
+        val number = AccountNumber.fromSequence(1)
+        assertEquals(1, bank.service.transactionsOf(number).getOrFail().size)
+        bank.assertBalanceMatchesHistory(number)
     }
 }

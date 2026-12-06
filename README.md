@@ -64,7 +64,9 @@ Short form; the options considered and the reasoning are in
 - **In-process locks protect a single JVM only.** Multiple instances need database locking.
 - **One `findAllForUpdate` call per unit of work.** Lock ordering is only guaranteed within a call, so
   each operation loads all the accounts it needs at once; composing service calls can deadlock.
-- **One account-number generator per account store.** `openAccount` fails fast if a number is already taken.
+- **One account-number generator per account store.** If two generators hand out the same number, `insert`
+  claims it atomically: one request wins and the other throws before writing anything, so the ledger stays
+  consistent, but that request fails until it is retried.
 - **History appends are O(history).** Each account's history is a copy-on-write list, so every append
   copies it (fine for this scope).
 

@@ -22,19 +22,36 @@ class InMemoryAccountRepositoryTest {
     private fun acc(n: AccountNumber, balance: Money = Money(0, SGD)) =
         Account(n, "Ann", balance, Instant.parse("2026-01-01T00:00:00Z"))
 
+    private fun seed(account: Account) = unitOfWork.execute { accountRepository.insert(account) }
+
     @Test fun `insert then find`() {
-        accountRepository.insert(acc(A))
+        seed(acc(A))
 
         assertEquals(acc(A), accountRepository.find(A))
     }
     @Test fun `find unknown returns null`() = assertNull(accountRepository.find(A))
-    @Test fun `duplicate insert throws`() {
-        accountRepository.insert(acc(A))
+    @Test fun `duplicate insert throws and keeps the original`() {
+        seed(acc(A))
 
+        assertFailsWith<IllegalStateException> { seed(acc(A, Money(5, SGD))) }
+
+        assertEquals(acc(A), accountRepository.find(A))
+    }
+    @Test fun `insert outside a unit of work throws`() {
         assertFailsWith<IllegalStateException> { accountRepository.insert(acc(A)) }
+
+        assertNull(accountRepository.find(A))
+    }
+    @Test fun `insert locks the new account until the unit of work ends`() {
+        unitOfWork.execute {
+            accountRepository.insert(acc(A))
+            assertTrue(accountRepository.isLocked(A))
+        }
+
+        assertFalse(accountRepository.isLocked(A))
     }
     @Test fun `update replaces snapshot`() {
-        accountRepository.insert(acc(A))
+        seed(acc(A))
         accountRepository.update(acc(A, Money(5, SGD)))
 
         assertEquals(Money(5, SGD), accountRepository.find(A)!!.balance)
@@ -44,12 +61,12 @@ class InMemoryAccountRepositoryTest {
         assertFailsWith<IllegalStateException> { accountRepository.findAllForUpdate(listOf(A)) }
     }
     @Test fun `findAllForUpdate returns only existing accounts`() {
-        accountRepository.insert(acc(A))
+        seed(acc(A))
 
         assertEquals(mapOf(A to acc(A)), unitOfWork.execute { accountRepository.findAllForUpdate(listOf(A, B)) })
     }
     @Test fun `lock is held during the unit of work and released after`() {
-        accountRepository.insert(acc(A))
+        seed(acc(A))
         unitOfWork.execute {
             accountRepository.findAllForUpdate(listOf(A))
             assertTrue(accountRepository.isLocked(A))
@@ -58,7 +75,7 @@ class InMemoryAccountRepositoryTest {
         assertFalse(accountRepository.isLocked(A))
     }
     @Test fun `lock is released when work throws`() {
-        accountRepository.insert(acc(A))
+        seed(acc(A))
 
         assertFailsWith<IllegalStateException> {
             unitOfWork.execute {
@@ -70,7 +87,7 @@ class InMemoryAccountRepositoryTest {
         assertFalse(accountRepository.isLocked(A))
     }
     @Test fun `locking twice in one unit of work does not leak a hold`() {
-        accountRepository.insert(acc(A))
+        seed(acc(A))
         unitOfWork.execute {
             accountRepository.findAllForUpdate(listOf(A))
             accountRepository.findAllForUpdate(listOf(A))

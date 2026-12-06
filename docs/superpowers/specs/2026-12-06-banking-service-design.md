@@ -286,7 +286,7 @@ interface AccountRepository {
      *  current unit of work ends. Missing numbers are absent from the result (not locked).
      *  Throws if called outside a unit of work. */
     fun findAllForUpdate(numbers: Collection<AccountNumber>): Map<AccountNumber, Account>
-    fun insert(account: Account)          // throws if number already exists
+    fun insert(account: Account)          // claims the number atomically and locks it until the unit of work ends; throws (writing nothing) if it exists
     fun update(account: Account)          // throws if number does not exist
 }
 interface TransactionRepository {
@@ -420,10 +420,12 @@ Consequences:
 
 ### 8.4 Account opening
 Inside a unit of work: generate number → build `Account` (balance = initial deposit) and the
-DEPOSIT `Transaction` → **append the transaction first, then `insert` the account** →
-`complete`. No account lock is needed: nobody can lock or read an account that hasn't been
-inserted yet (`findAllForUpdate` and `transactionsOf` report it as not found), and
-appending first means the account never becomes visible without its opening transaction.
+DEPOSIT `Transaction` → **`insert` the account, then append the transaction** → `complete`.
+`insert` works like a MySQL INSERT: it claims the number atomically and keeps the new account
+locked until the unit of work ends. So it is the only write that can fail (a number already
+taken), and it fails before anything is written; and a reader that finds the new account waits on
+its lock until the opening transaction is there. (An earlier version appended first and checked
+the number separately; two services sharing a store could then both append for one number.)
 
 ## 9. Development process: TDD
 

@@ -32,7 +32,18 @@ class InMemoryAccountRepository(private val unitOfWork: InMemoryUnitOfWork) : Ac
         return found
     }
 
+    /**
+     * Takes the new number's lock first, then claims the number with `putIfAbsent`. A reader can only
+     * find the account after the claim, and then waits on the lock this unit of work already holds.
+     */
     override fun insert(account: Account) {
+        check(unitOfWork.isActive) { "insert must run inside a unit of work" }
+        check(!accounts.containsKey(account.number)) { "Account already exists: ${account.number}" }
+        val lock = locks.computeIfAbsent(account.number) { ReentrantLock() }
+        if (!lock.isHeldByCurrentThread) {
+            lock.lock()
+            unitOfWork.registerLock(lock)
+        }
         check(accounts.putIfAbsent(account.number, account) == null) { "Account already exists: ${account.number}" }
     }
 

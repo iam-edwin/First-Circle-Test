@@ -12,6 +12,10 @@ interface AccountRepository {
      *  Load every account a unit of work needs in ONE call: ordering is only guaranteed within a call,
      *  so two calls (or composed service calls inside one unit of work) can deadlock. */
     fun findAllForUpdate(numbers: Collection<AccountNumber>): Map<AccountNumber, Account>
-    fun insert(account: Account)          // throws if number already exists
+    /** Inserts [account] and locks it until the current unit of work ends, like a MySQL INSERT
+     *  holding its new row lock until commit, so no one can see the account before the rest of the
+     *  unit of work is written. Claiming the number is atomic: if it already exists this throws and
+     *  writes nothing. Throws if called outside a unit of work. */
+    fun insert(account: Account)
     fun update(account: Account)          // throws if number does not exist
 }

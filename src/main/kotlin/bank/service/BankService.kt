@@ -30,20 +30,23 @@ class BankService(
 ) {
     fun openAccount(cmd: OpenAccount): BankResult<Account> = idempotent(cmd) {
         unitOfWork.execute {
-            // 1. Load
+            // 1. Validate and plan (no side effects; a new account has nothing to load)
             val number = accountNumberGenerator.next()
-            // 2. Validate and plan (no side effects)
-            check(accountRepository.find(number) == null) {
-                "Account number already in use: $number (one account-number generator per account store)"
-            }
             val now = clock.instant()
             val account = Account(number, cmd.ownerName, cmd.initialDeposit, now)
             val opening = Transaction(
-                transactionIdGenerator.next(), cmd.key, TransactionType.DEPOSIT, null, number, cmd.initialDeposit, now,
+                transactionIdGenerator.next(),
+                cmd.key,
+                TransactionType.DEPOSIT,
+                null,
+                number,
+                cmd.initialDeposit,
+                now,
             )
-            // 3. Apply (writes only)
-            transactionRepository.append(opening)
+            // 2. Apply. insert claims the number atomically and locks it, so it is the only write that
+            // can fail, and if it fails nothing has been written.
             accountRepository.insert(account)
+            transactionRepository.append(opening)
             BankResult.Success(account)
         }
     }
