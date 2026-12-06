@@ -1,0 +1,45 @@
+package bank.service
+
+import bank.domain.AccountNumber
+import bank.domain.BankError
+import bank.domain.BankResult
+import bank.domain.Deposit
+import bank.domain.Money
+import bank.domain.Transaction
+import bank.domain.TransactionId
+import bank.domain.TransactionType.DEPOSIT
+import bank.domain.TransactionType.WITHDRAWAL
+import bank.domain.Withdraw
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class DepositWithdrawTest {
+    private val bank = TestBank()
+
+    @Test fun `deposit increases balance and records DEPOSIT`() {
+        val a = bank.open(deposit = sgd("100.00")); val k = key()
+        val tx = bank.service.deposit(Deposit(k, a.number, sgd("25.50"))).getOrFail()
+        assertEquals(Transaction(TransactionId(UUID(0, 2)), k, DEPOSIT, null, a.number, sgd("25.50"), T0), tx)
+        assertEquals(sgd("125.50"), bank.service.balanceOf(a.number).getOrFail()); bank.assertBalanceMatchesHistory(a.number)
+    }
+
+    @Test fun `deposit to unknown account`() {
+        val n = AccountNumber.fromSequence(999)
+        assertEquals(BankResult.Failure(BankError.AccountNotFound(n)), bank.service.deposit(Deposit(key(), n, sgd("1.00"))))
+    }
+
+    @Test fun `deposit in another currency is rejected`() {
+        val a = bank.open()
+        assertEquals(BankResult.Failure(BankError.CurrencyMismatch(SGD, USD)), bank.service.deposit(Deposit(key(), a.number, usd("1.00"))))
+        assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
+
+    @Test fun `deposit that would overflow throws and changes nothing`() {
+        val a = bank.open(deposit = Money(Long.MAX_VALUE - 10, SGD))
+        assertFailsWith<ArithmeticException> { bank.service.deposit(Deposit(key(), a.number, Money(11, SGD))) }
+        assertEquals(Money(Long.MAX_VALUE - 10, SGD), bank.service.balanceOf(a.number).getOrFail())
+        assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
+    }
+}

@@ -4,6 +4,7 @@ import bank.domain.Account
 import bank.domain.AccountNumber
 import bank.domain.BankError
 import bank.domain.BankResult
+import bank.domain.Deposit
 import bank.domain.Money
 import bank.domain.OpenAccount
 import bank.domain.Transaction
@@ -45,5 +46,27 @@ class BankService(
         accounts.findAllForUpdate(listOf(number))[number]
             ?: return@execute BankResult.Failure(BankError.AccountNotFound(number))
         BankResult.Success(transactions.findByAccount(number))
+    }
+
+    fun deposit(cmd: Deposit): BankResult<Transaction> = unitOfWork.execute {
+        // 1. Load
+        val account = accounts.findAllForUpdate(listOf(cmd.to))[cmd.to]
+            ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
+        // 2. Validate and plan (no side effects)
+        if (cmd.amount.currency != account.currency) {
+            return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
+        }
+        val updated = account.copy(balance = account.balance + cmd.amount)
+        val tx = Transaction(
+            transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, cmd.to, cmd.amount, clock.instant(),
+        )
+        // 3. Apply (writes only)
+        apply(listOf(updated), tx)
+        BankResult.Success(tx)
+    }
+
+    private fun apply(updated: List<Account>, tx: Transaction) {
+        updated.forEach { accounts.update(it) }
+        transactions.append(tx)
     }
 }
