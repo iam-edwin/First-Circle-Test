@@ -7,16 +7,18 @@ import bank.domain.Transaction
 import bank.domain.TransactionId
 import bank.domain.TransactionType.DEPOSIT
 import bank.repository.inmemory.InMemoryIdempotencyStore
+import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD
 import java.time.Clock
 import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit.SECONDS
-import org.junit.jupiter.api.Timeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 
@@ -56,9 +58,13 @@ class OpenAccountTest {
         assertEquals(1, bank.service.transactionsOf(first.number).getOrFail().size)
     }
 
-    @Test @Timeout(10) fun `two services racing for one account number write one opening deposit`() {
+    // SEPARATE_THREAD: a leaked lock parks the reader in ReentrantLock.lock(), which ignores the
+    // interrupt that the default same-thread timeout sends, so only a separate thread can fail it.
+    @Test @Timeout(value = 30, threadMode = SEPARATE_THREAD)
+    fun `two services racing for one account number write one opening deposit`() {
         // Both services hand out number 1. The barrier holds both requests after planning and before
-        // the first write, so they reach the write phase together on every run.
+        // the first write, so they reach the write phase together on every run. Different owners
+        // make an overwrite by the losing request visible.
         val barrier = CyclicBarrier(2)
         val delegate = SequentialTransactionIdGenerator()
         val transactionIdGenerator = object : TransactionIdGenerator {
@@ -72,14 +78,17 @@ class OpenAccountTest {
         }
 
         val outcomes = services
-            .map { service ->
-                CompletableFuture.supplyAsync { runCatching { service.openAccount(OpenAccount(key(), "Ann", sgd("100.00"))) } }
+            .zip(listOf("Ann", "Bob"))
+            .map { (service, owner) ->
+                CompletableFuture.supplyAsync { runCatching { service.openAccount(OpenAccount(key(), owner, sgd("100.00"))) } }
             }
             .map { it.get(10, SECONDS) }
 
-        assertEquals(1, outcomes.count { it.isSuccess })
+        val winner = outcomes.single { it.isSuccess }.getOrThrow().getOrFail()
         assertIs<IllegalStateException>(outcomes.single { it.isFailure }.exceptionOrNull())
         val number = AccountNumber.fromSequence(1)
+        assertFalse(bank.accountRepository.isLocked(number), "the losing insert must release its lock")
+        assertEquals(winner, bank.accountRepository.find(number))
         assertEquals(1, bank.service.transactionsOf(number).getOrFail().size)
         bank.assertBalanceMatchesHistory(number)
     }
