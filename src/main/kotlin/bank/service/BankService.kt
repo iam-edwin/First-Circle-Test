@@ -2,6 +2,7 @@ package bank.service
 
 import bank.domain.Account
 import bank.domain.AccountNumber
+import bank.domain.BankCommand
 import bank.domain.BankError
 import bank.domain.BankResult
 import bank.domain.Deposit
@@ -13,6 +14,7 @@ import bank.domain.TransactionType
 import bank.domain.Withdraw
 import bank.repository.AccountRepository
 import bank.repository.IdempotencyStore
+import bank.repository.Reservation
 import bank.repository.TransactionRepository
 import bank.repository.UnitOfWork
 import java.time.Clock
@@ -26,16 +28,18 @@ class BankService(
     private val transactionIds: TransactionIdGenerator,
     private val clock: Clock,
 ) {
-    fun openAccount(cmd: OpenAccount): BankResult<Account> = unitOfWork.execute {
-        val number = accountNumbers.next()
-        val now = clock.instant()
-        val account = Account(number, cmd.ownerName, cmd.initialDeposit, now)
-        val opening = Transaction(
-            transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, number, cmd.initialDeposit, now,
-        )
-        transactions.append(opening)
-        accounts.insert(account)
-        BankResult.Success(account)
+    fun openAccount(cmd: OpenAccount): BankResult<Account> = idempotent(cmd) {
+        unitOfWork.execute {
+            val number = accountNumbers.next()
+            val now = clock.instant()
+            val account = Account(number, cmd.ownerName, cmd.initialDeposit, now)
+            val opening = Transaction(
+                transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, number, cmd.initialDeposit, now,
+            )
+            transactions.append(opening)
+            accounts.insert(account)
+            BankResult.Success(account)
+        }
     }
 
     fun balanceOf(number: AccountNumber): BankResult<Money> = unitOfWork.execute {
@@ -50,67 +54,83 @@ class BankService(
         BankResult.Success(transactions.findByAccount(number))
     }
 
-    fun deposit(cmd: Deposit): BankResult<Transaction> = unitOfWork.execute {
-        // 1. Load
-        val account = accounts.findAllForUpdate(listOf(cmd.to))[cmd.to]
-            ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
-        // 2. Validate and plan (no side effects)
-        if (cmd.amount.currency != account.currency) {
-            return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
+    fun deposit(cmd: Deposit): BankResult<Transaction> = idempotent(cmd) {
+        unitOfWork.execute {
+            // 1. Load
+            val account = accounts.findAllForUpdate(listOf(cmd.to))[cmd.to]
+                ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
+            // 2. Validate and plan (no side effects)
+            if (cmd.amount.currency != account.currency) {
+                return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
+            }
+            val updated = account.copy(balance = account.balance + cmd.amount)
+            val tx = Transaction(
+                transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, cmd.to, cmd.amount, clock.instant(),
+            )
+            // 3. Apply (writes only)
+            apply(listOf(updated), tx)
+            BankResult.Success(tx)
         }
-        val updated = account.copy(balance = account.balance + cmd.amount)
-        val tx = Transaction(
-            transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, cmd.to, cmd.amount, clock.instant(),
-        )
-        // 3. Apply (writes only)
-        apply(listOf(updated), tx)
-        BankResult.Success(tx)
     }
 
-    fun withdraw(cmd: Withdraw): BankResult<Transaction> = unitOfWork.execute {
-        // 1. Load
-        val account = accounts.findAllForUpdate(listOf(cmd.from))[cmd.from]
-            ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
-        // 2. Validate and plan (no side effects)
-        if (cmd.amount.currency != account.currency) {
-            return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
+    fun withdraw(cmd: Withdraw): BankResult<Transaction> = idempotent(cmd) {
+        unitOfWork.execute {
+            // 1. Load
+            val account = accounts.findAllForUpdate(listOf(cmd.from))[cmd.from]
+                ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
+            // 2. Validate and plan (no side effects)
+            if (cmd.amount.currency != account.currency) {
+                return@execute BankResult.Failure(BankError.CurrencyMismatch(account.currency, cmd.amount.currency))
+            }
+            if (account.balance < cmd.amount) {
+                return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, account.balance, cmd.amount))
+            }
+            val updated = account.copy(balance = account.balance - cmd.amount)
+            val tx = Transaction(
+                transactionIds.next(), cmd.key, TransactionType.WITHDRAWAL, cmd.from, null, cmd.amount, clock.instant(),
+            )
+            // 3. Apply (writes only)
+            apply(listOf(updated), tx)
+            BankResult.Success(tx)
         }
-        if (account.balance < cmd.amount) {
-            return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, account.balance, cmd.amount))
-        }
-        val updated = account.copy(balance = account.balance - cmd.amount)
-        val tx = Transaction(
-            transactionIds.next(), cmd.key, TransactionType.WITHDRAWAL, cmd.from, null, cmd.amount, clock.instant(),
-        )
-        // 3. Apply (writes only)
-        apply(listOf(updated), tx)
-        BankResult.Success(tx)
     }
 
-    fun transfer(cmd: Transfer): BankResult<Transaction> = unitOfWork.execute {
-        // 1. Load
-        val loaded = accounts.findAllForUpdate(listOf(cmd.from, cmd.to))
-        val from = loaded[cmd.from] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
-        val to = loaded[cmd.to] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
-        // 2. Validate and plan (no side effects)
-        if (cmd.from == cmd.to) return@execute BankResult.Failure(BankError.SameAccountTransfer)
-        if (from.currency != to.currency) {
-            return@execute BankResult.Failure(BankError.CurrencyMismatch(from.currency, to.currency))
+    fun transfer(cmd: Transfer): BankResult<Transaction> = idempotent(cmd) {
+        unitOfWork.execute {
+            // 1. Load
+            val loaded = accounts.findAllForUpdate(listOf(cmd.from, cmd.to))
+            val from = loaded[cmd.from] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
+            val to = loaded[cmd.to] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
+            // 2. Validate and plan (no side effects)
+            if (cmd.from == cmd.to) return@execute BankResult.Failure(BankError.SameAccountTransfer)
+            if (from.currency != to.currency) {
+                return@execute BankResult.Failure(BankError.CurrencyMismatch(from.currency, to.currency))
+            }
+            if (cmd.amount.currency != from.currency) {
+                return@execute BankResult.Failure(BankError.CurrencyMismatch(from.currency, cmd.amount.currency))
+            }
+            if (from.balance < cmd.amount) {
+                return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, from.balance, cmd.amount))
+            }
+            val updatedFrom = from.copy(balance = from.balance - cmd.amount)
+            val updatedTo = to.copy(balance = to.balance + cmd.amount)
+            val tx = Transaction(
+                transactionIds.next(), cmd.key, TransactionType.TRANSFER, cmd.from, cmd.to, cmd.amount, clock.instant(),
+            )
+            // 3. Apply (writes only)
+            apply(listOf(updatedFrom, updatedTo), tx)
+            BankResult.Success(tx)
         }
-        if (cmd.amount.currency != from.currency) {
-            return@execute BankResult.Failure(BankError.CurrencyMismatch(from.currency, cmd.amount.currency))
+    }
+
+    private fun <T> idempotent(cmd: BankCommand, operation: () -> BankResult<T>): BankResult<T> {
+        when (val r = idempotency.reserve(cmd.key, cmd)) {
+            Reservation.Reserved -> Unit
+            is Reservation.Replay -> @Suppress("UNCHECKED_CAST") return r.result as BankResult<T>
+            Reservation.Conflict -> error("not supported yet")
+            Reservation.InProgress -> error("not supported yet")
         }
-        if (from.balance < cmd.amount) {
-            return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, from.balance, cmd.amount))
-        }
-        val updatedFrom = from.copy(balance = from.balance - cmd.amount)
-        val updatedTo = to.copy(balance = to.balance + cmd.amount)
-        val tx = Transaction(
-            transactionIds.next(), cmd.key, TransactionType.TRANSFER, cmd.from, cmd.to, cmd.amount, clock.instant(),
-        )
-        // 3. Apply (writes only)
-        apply(listOf(updatedFrom, updatedTo), tx)
-        BankResult.Success(tx)
+        return unitOfWork.execute { operation().also { idempotency.complete(cmd.key, it) } }
     }
 
     private fun apply(updated: List<Account>, tx: Transaction) {
