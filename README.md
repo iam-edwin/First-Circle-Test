@@ -62,6 +62,11 @@ Short form; the options considered and the reasoning are in
 - **No cross-account consistent snapshot.** Each balance read is consistent for its own account;
   reading several accounts is not one atomic view.
 - **In-process locks protect a single JVM only.** Multiple instances need database locking.
+- **One `findAllForUpdate` call per unit of work.** Lock ordering is only guaranteed within a call, so
+  each operation loads all the accounts it needs at once; composing service calls can deadlock.
+- **One account-number generator per account store.** `openAccount` fails fast if a number is already taken.
+- **History appends are O(history).** Each account's history is a copy-on-write list, so every append
+  copies it (fine for this scope).
 
 ## How MySQL would slot in
 
