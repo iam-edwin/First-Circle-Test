@@ -128,9 +128,14 @@ class BankService(
             Reservation.Reserved -> Unit
             is Reservation.Replay -> @Suppress("UNCHECKED_CAST") return r.result as BankResult<T>
             Reservation.Conflict -> return BankResult.Failure(BankError.IdempotencyConflict(cmd.key))
-            Reservation.InProgress -> error("not supported yet")
+            Reservation.InProgress -> return BankResult.Failure(BankError.RequestInProgress(cmd.key))
         }
-        return unitOfWork.execute { operation().also { idempotency.complete(cmd.key, it) } }
+        try {
+            return unitOfWork.execute { operation().also { idempotency.complete(cmd.key, it) } }
+        } catch (t: Throwable) {
+            idempotency.release(cmd.key)
+            throw t
+        }
     }
 
     private fun apply(updated: List<Account>, tx: Transaction) {

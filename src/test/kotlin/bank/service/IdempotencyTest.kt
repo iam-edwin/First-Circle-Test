@@ -5,9 +5,41 @@ import bank.domain.BankError
 import bank.domain.BankResult
 import bank.domain.Deposit
 import bank.domain.OpenAccount
+import bank.domain.Transaction
+import bank.domain.TransactionId
 import bank.domain.Withdraw
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class ThrowingOnceIds : TransactionIdGenerator {
+    private val delegate = SequentialTransactionIds()
+    private val armed = AtomicBoolean(false)
+    fun arm() = armed.set(true)
+    override fun next(): TransactionId {
+        if (armed.compareAndSet(true, false)) throw IllegalStateException("boom")
+        return delegate.next()
+    }
+}
+
+class BlockingOnceIds(private val entered: CountDownLatch, private val release: CountDownLatch) : TransactionIdGenerator {
+    private val delegate = SequentialTransactionIds()
+    private val armed = AtomicBoolean(false)
+    fun arm() = armed.set(true)
+    override fun next(): TransactionId {
+        if (armed.compareAndSet(true, false)) {
+            entered.countDown()
+            check(release.await(5, SECONDS)) { "release latch timed out" }
+        }
+        return delegate.next()
+    }
+}
 
 class IdempotencyTest {
     private val bank = TestBank()
@@ -46,5 +78,26 @@ class IdempotencyTest {
         bank.service.deposit(Deposit(k, a.number, sgd("10.00")))
         assertEquals(BankResult.Failure(BankError.IdempotencyConflict(k)), bank.service.withdraw(Withdraw(k, a.number, sgd("10.00"))))
         assertEquals(sgd("110.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
+
+    @Test fun `exception before any write releases the key, retry succeeds once`() {
+        val ids = ThrowingOnceIds(); val bank = TestBank(ids); val a = bank.open(); ids.arm()
+        val cmd = Withdraw(key(), a.number, sgd("10.00"))
+        assertFailsWith<IllegalStateException> { bank.service.withdraw(cmd) }
+        assertEquals(sgd("100.00"), bank.service.balanceOf(a.number).getOrFail()); assertEquals(1, bank.service.transactionsOf(a.number).getOrFail().size)
+        bank.service.withdraw(cmd).getOrFail()
+        assertEquals(sgd("90.00"), bank.service.balanceOf(a.number).getOrFail())
+    }
+
+    @Test fun `duplicate while the first is running gets RequestInProgress, then replay`() {
+        val entered = CountDownLatch(1); val release = CountDownLatch(1)
+        val ids = BlockingOnceIds(entered, release); val bank = TestBank(ids); val a = bank.open(); ids.arm()
+        val cmd = Withdraw(key(), a.number, sgd("10.00"))
+        val first = CompletableFuture.supplyAsync { bank.service.withdraw(cmd) }
+        assertTrue(entered.await(5, SECONDS))
+        assertEquals(BankResult.Failure(BankError.RequestInProgress(cmd.key)), bank.service.withdraw(cmd))
+        release.countDown()
+        val result = first.get(5, SECONDS); assertIs<BankResult.Success<Transaction>>(result)
+        assertEquals(result, bank.service.withdraw(cmd)); assertEquals(sgd("90.00"), bank.service.balanceOf(a.number).getOrFail())
     }
 }
