@@ -7,6 +7,7 @@ import bank.domain.BankResult
 import bank.domain.Deposit
 import bank.domain.Money
 import bank.domain.OpenAccount
+import bank.domain.Transfer
 import bank.domain.Transaction
 import bank.domain.TransactionType
 import bank.domain.Withdraw
@@ -83,6 +84,25 @@ class BankService(
         )
         // 3. Apply (writes only)
         apply(listOf(updated), tx)
+        BankResult.Success(tx)
+    }
+
+    fun transfer(cmd: Transfer): BankResult<Transaction> = unitOfWork.execute {
+        // 1. Load
+        val loaded = accounts.findAllForUpdate(listOf(cmd.from, cmd.to))
+        val from = loaded[cmd.from] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
+        val to = loaded[cmd.to] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
+        // 2. Validate and plan (no side effects)
+        if (from.balance < cmd.amount) {
+            return@execute BankResult.Failure(BankError.InsufficientFunds(cmd.from, from.balance, cmd.amount))
+        }
+        val updatedFrom = from.copy(balance = from.balance - cmd.amount)
+        val updatedTo = to.copy(balance = to.balance + cmd.amount)
+        val tx = Transaction(
+            transactionIds.next(), cmd.key, TransactionType.TRANSFER, cmd.from, cmd.to, cmd.amount, clock.instant(),
+        )
+        // 3. Apply (writes only)
+        apply(listOf(updatedFrom, updatedTo), tx)
         BankResult.Success(tx)
     }
 
