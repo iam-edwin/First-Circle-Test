@@ -6,9 +6,13 @@ import bank.domain.OpenAccount
 import bank.domain.Transaction
 import bank.domain.TransactionId
 import bank.domain.TransactionType.DEPOSIT
+import bank.repository.inmemory.InMemoryIdempotencyStore
+import java.time.Clock
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 
 class OpenAccountTest {
@@ -31,4 +35,19 @@ class OpenAccountTest {
     }
 
     @Test fun `each account gets a distinct number`() = assertNotEquals(bank.open().number, bank.open().number)
+
+    @Test fun `duplicate account number fails before any write`() {
+        val second = BankService(
+            bank.unitOfWork, bank.accounts, bank.transactions, InMemoryIdempotencyStore(),
+            SequentialAccountNumberGenerator(), SequentialTransactionIds(), Clock.fixed(T0, ZoneOffset.UTC),
+        )
+        val first = bank.open(deposit = sgd("100.00"))
+
+        assertFailsWith<IllegalStateException> {
+            second.openAccount(OpenAccount(key(), "Bob", sgd("50.00")))
+        }
+
+        assertEquals(sgd("100.00"), bank.service.balanceOf(first.number).getOrFail())
+        assertEquals(1, bank.service.transactionsOf(first.number).getOrFail().size)
+    }
 }

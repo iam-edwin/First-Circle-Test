@@ -30,12 +30,18 @@ class BankService(
 ) {
     fun openAccount(cmd: OpenAccount): BankResult<Account> = idempotent(cmd) {
         unitOfWork.execute {
+            // 1. Load
             val number = accountNumbers.next()
+            // 2. Validate and plan (no side effects)
+            check(accounts.find(number) == null) {
+                "Account number already in use: $number (one account-number generator per account store)"
+            }
             val now = clock.instant()
             val account = Account(number, cmd.ownerName, cmd.initialDeposit, now)
             val opening = Transaction(
                 transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, number, cmd.initialDeposit, now,
             )
+            // 3. Apply (writes only)
             transactions.append(opening)
             accounts.insert(account)
             BankResult.Success(account)
