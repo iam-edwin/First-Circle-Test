@@ -18,8 +18,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-class ThrowingOnceIds : TransactionIdGenerator {
-    private val delegate = SequentialTransactionIds()
+class ThrowingOnceTransactionIdGenerator : TransactionIdGenerator {
+    private val delegate = SequentialTransactionIdGenerator()
     private val armed = AtomicBoolean(false)
     fun arm() = armed.set(true)
     override fun next(): TransactionId {
@@ -28,8 +28,11 @@ class ThrowingOnceIds : TransactionIdGenerator {
     }
 }
 
-class BlockingOnceIds(private val entered: CountDownLatch, private val release: CountDownLatch) : TransactionIdGenerator {
-    private val delegate = SequentialTransactionIds()
+class BlockingOnceTransactionIdGenerator(
+    private val entered: CountDownLatch,
+    private val release: CountDownLatch,
+) : TransactionIdGenerator {
+    private val delegate = SequentialTransactionIdGenerator()
     private val armed = AtomicBoolean(false)
     fun arm() = armed.set(true)
     override fun next(): TransactionId {
@@ -91,10 +94,10 @@ class IdempotencyTest {
     }
 
     @Test fun `exception before any write releases the key, retry succeeds once`() {
-        val ids = ThrowingOnceIds()
-        val bank = TestBank(ids)
+        val transactionIdGenerator = ThrowingOnceTransactionIdGenerator()
+        val bank = TestBank(transactionIdGenerator)
         val a = bank.open()
-        ids.arm()
+        transactionIdGenerator.arm()
         val cmd = Withdraw(key(), a.number, sgd("10.00"))
 
         assertFailsWith<IllegalStateException> { bank.service.withdraw(cmd) }
@@ -108,10 +111,10 @@ class IdempotencyTest {
     @Test fun `duplicate while the first is running gets RequestInProgress, then replay`() {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val ids = BlockingOnceIds(entered, release)
-        val bank = TestBank(ids)
+        val transactionIdGenerator = BlockingOnceTransactionIdGenerator(entered, release)
+        val bank = TestBank(transactionIdGenerator)
         val a = bank.open()
-        ids.arm()
+        transactionIdGenerator.arm()
         val cmd = Withdraw(key(), a.number, sgd("10.00"))
         val first = CompletableFuture.supplyAsync { bank.service.withdraw(cmd) }
 

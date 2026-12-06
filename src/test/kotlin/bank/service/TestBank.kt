@@ -31,19 +31,19 @@ fun usd(amount: String): Money = Money.of(BigDecimal(amount), USD)
 private val keyCounter = AtomicLong()
 fun key(): IdempotencyKey = IdempotencyKey("key-${keyCounter.incrementAndGet()}")
 
-class SequentialTransactionIds : TransactionIdGenerator {
+class SequentialTransactionIdGenerator : TransactionIdGenerator {
     private val counter = AtomicLong()
     override fun next(): TransactionId = TransactionId(UUID(0, counter.incrementAndGet()))
 }
 
-class TestBank(transactionIds: TransactionIdGenerator = SequentialTransactionIds()) {
+class TestBank(transactionIdGenerator: TransactionIdGenerator = SequentialTransactionIdGenerator()) {
     val unitOfWork = InMemoryUnitOfWork()
-    val accounts = InMemoryAccountRepository(unitOfWork)
-    val transactions = InMemoryTransactionRepository()
-    val idempotency = InMemoryIdempotencyStore()
+    val accountRepository = InMemoryAccountRepository(unitOfWork)
+    val transactionRepository = InMemoryTransactionRepository()
+    val idempotencyStore = InMemoryIdempotencyStore()
     val service = BankService(
-        unitOfWork, accounts, transactions, idempotency,
-        SequentialAccountNumberGenerator(), transactionIds, Clock.fixed(T0, ZoneOffset.UTC),
+        unitOfWork, accountRepository, transactionRepository, idempotencyStore,
+        SequentialAccountNumberGenerator(), transactionIdGenerator, Clock.fixed(T0, ZoneOffset.UTC),
     )
 
     fun open(owner: String = "Ann", deposit: Money = sgd("100.00")): Account =

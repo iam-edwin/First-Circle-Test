@@ -159,11 +159,11 @@ class BankScenarioTest {
         val unitOfWork = InMemoryUnitOfWork()
         return BankService(
             unitOfWork = unitOfWork,
-            accounts = InMemoryAccountRepository(unitOfWork),
-            transactions = InMemoryTransactionRepository(),
-            idempotency = InMemoryIdempotencyStore(),
-            accountNumbers = SequentialAccountNumberGenerator(),
-            transactionIds = RandomTransactionIdGenerator(),
+            accountRepository = InMemoryAccountRepository(unitOfWork),
+            transactionRepository = InMemoryTransactionRepository(),
+            idempotencyStore = InMemoryIdempotencyStore(),
+            accountNumberGenerator = SequentialAccountNumberGenerator(),
+            transactionIdGenerator = RandomTransactionIdGenerator(),
             clock = Clock.fixed(T0, ZoneOffset.UTC),
         )
     }

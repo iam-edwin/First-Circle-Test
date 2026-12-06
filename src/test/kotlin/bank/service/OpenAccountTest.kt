@@ -38,8 +38,8 @@ class OpenAccountTest {
 
     @Test fun `duplicate account number fails before any write`() {
         val second = BankService(
-            bank.unitOfWork, bank.accounts, bank.transactions, InMemoryIdempotencyStore(),
-            SequentialAccountNumberGenerator(), SequentialTransactionIds(), Clock.fixed(T0, ZoneOffset.UTC),
+            bank.unitOfWork, bank.accountRepository, bank.transactionRepository, InMemoryIdempotencyStore(),
+            SequentialAccountNumberGenerator(), SequentialTransactionIdGenerator(), Clock.fixed(T0, ZoneOffset.UTC),
         )
         val first = bank.open(deposit = sgd("100.00"))
 

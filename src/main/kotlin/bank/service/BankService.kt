@@ -21,49 +21,49 @@ import java.time.Clock
 
 class BankService(
     private val unitOfWork: UnitOfWork,
-    private val accounts: AccountRepository,
-    private val transactions: TransactionRepository,
-    private val idempotency: IdempotencyStore,
-    private val accountNumbers: AccountNumberGenerator,
-    private val transactionIds: TransactionIdGenerator,
+    private val accountRepository: AccountRepository,
+    private val transactionRepository: TransactionRepository,
+    private val idempotencyStore: IdempotencyStore,
+    private val accountNumberGenerator: AccountNumberGenerator,
+    private val transactionIdGenerator: TransactionIdGenerator,
     private val clock: Clock,
 ) {
     fun openAccount(cmd: OpenAccount): BankResult<Account> = idempotent(cmd) {
         unitOfWork.execute {
             // 1. Load
-            val number = accountNumbers.next()
+            val number = accountNumberGenerator.next()
             // 2. Validate and plan (no side effects)
-            check(accounts.find(number) == null) {
+            check(accountRepository.find(number) == null) {
                 "Account number already in use: $number (one account-number generator per account store)"
             }
             val now = clock.instant()
             val account = Account(number, cmd.ownerName, cmd.initialDeposit, now)
             val opening = Transaction(
-                transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, number, cmd.initialDeposit, now,
+                transactionIdGenerator.next(), cmd.key, TransactionType.DEPOSIT, null, number, cmd.initialDeposit, now,
             )
             // 3. Apply (writes only)
-            transactions.append(opening)
-            accounts.insert(account)
+            transactionRepository.append(opening)
+            accountRepository.insert(account)
             BankResult.Success(account)
         }
     }
 
     fun balanceOf(number: AccountNumber): BankResult<Money> = unitOfWork.execute {
-        val account = accounts.findAllForUpdate(listOf(number))[number]
+        val account = accountRepository.findAllForUpdate(listOf(number))[number]
             ?: return@execute BankResult.Failure(BankError.AccountNotFound(number))
         BankResult.Success(account.balance)
     }
 
     fun transactionsOf(number: AccountNumber): BankResult<List<Transaction>> = unitOfWork.execute {
-        accounts.findAllForUpdate(listOf(number))[number]
+        accountRepository.findAllForUpdate(listOf(number))[number]
             ?: return@execute BankResult.Failure(BankError.AccountNotFound(number))
-        BankResult.Success(transactions.findByAccount(number))
+        BankResult.Success(transactionRepository.findByAccount(number))
     }
 
     fun deposit(cmd: Deposit): BankResult<Transaction> = idempotent(cmd) {
         unitOfWork.execute {
             // 1. Load
-            val account = accounts.findAllForUpdate(listOf(cmd.to))[cmd.to]
+            val account = accountRepository.findAllForUpdate(listOf(cmd.to))[cmd.to]
                 ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
             // 2. Validate and plan (no side effects)
             if (cmd.amount.currency != account.currency) {
@@ -71,7 +71,13 @@ class BankService(
             }
             val updated = account.copy(balance = account.balance + cmd.amount)
             val tx = Transaction(
-                transactionIds.next(), cmd.key, TransactionType.DEPOSIT, null, cmd.to, cmd.amount, clock.instant(),
+                transactionIdGenerator.next(),
+                cmd.key,
+                TransactionType.DEPOSIT,
+                null,
+                cmd.to,
+                cmd.amount,
+                clock.instant(),
             )
             // 3. Apply (writes only)
             applyWrites(listOf(updated), tx)
@@ -82,7 +88,7 @@ class BankService(
     fun withdraw(cmd: Withdraw): BankResult<Transaction> = idempotent(cmd) {
         unitOfWork.execute {
             // 1. Load
-            val account = accounts.findAllForUpdate(listOf(cmd.from))[cmd.from]
+            val account = accountRepository.findAllForUpdate(listOf(cmd.from))[cmd.from]
                 ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
             // 2. Validate and plan (no side effects)
             if (cmd.amount.currency != account.currency) {
@@ -93,7 +99,13 @@ class BankService(
             }
             val updated = account.copy(balance = account.balance - cmd.amount)
             val tx = Transaction(
-                transactionIds.next(), cmd.key, TransactionType.WITHDRAWAL, cmd.from, null, cmd.amount, clock.instant(),
+                transactionIdGenerator.next(),
+                cmd.key,
+                TransactionType.WITHDRAWAL,
+                cmd.from,
+                null,
+                cmd.amount,
+                clock.instant(),
             )
             // 3. Apply (writes only)
             applyWrites(listOf(updated), tx)
@@ -104,7 +116,7 @@ class BankService(
     fun transfer(cmd: Transfer): BankResult<Transaction> = idempotent(cmd) {
         unitOfWork.execute {
             // 1. Load
-            val loaded = accounts.findAllForUpdate(listOf(cmd.from, cmd.to))
+            val loaded = accountRepository.findAllForUpdate(listOf(cmd.from, cmd.to))
             val from = loaded[cmd.from] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.from))
             val to = loaded[cmd.to] ?: return@execute BankResult.Failure(BankError.AccountNotFound(cmd.to))
             // 2. Validate and plan (no side effects)
@@ -121,7 +133,13 @@ class BankService(
             val updatedFrom = from.copy(balance = from.balance - cmd.amount)
             val updatedTo = to.copy(balance = to.balance + cmd.amount)
             val tx = Transaction(
-                transactionIds.next(), cmd.key, TransactionType.TRANSFER, cmd.from, cmd.to, cmd.amount, clock.instant(),
+                transactionIdGenerator.next(),
+                cmd.key,
+                TransactionType.TRANSFER,
+                cmd.from,
+                cmd.to,
+                cmd.amount,
+                clock.instant(),
             )
             // 3. Apply (writes only)
             applyWrites(listOf(updatedFrom, updatedTo), tx)
@@ -130,7 +148,7 @@ class BankService(
     }
 
     private fun <T> idempotent(cmd: BankCommand, operation: () -> BankResult<T>): BankResult<T> {
-        when (val r = idempotency.reserve(cmd.key, cmd)) {
+        when (val r = idempotencyStore.reserve(cmd.key, cmd)) {
             Reservation.Reserved -> Unit
             is Reservation.Replay -> @Suppress("UNCHECKED_CAST") return r.result as BankResult<T>
             Reservation.Conflict -> return BankResult.Failure(BankError.IdempotencyConflict(cmd.key))
@@ -138,15 +156,15 @@ class BankService(
         }
         try {
             // The operation's own unitOfWork.execute joins this one (nested execute joins), so the answer is recorded atomically with its writes.
-            return unitOfWork.execute { operation().also { idempotency.complete(cmd.key, it) } }
+            return unitOfWork.execute { operation().also { idempotencyStore.complete(cmd.key, it) } }
         } catch (t: Throwable) {
-            idempotency.release(cmd.key)
+            idempotencyStore.release(cmd.key)
             throw t
         }
     }
 
     private fun applyWrites(updated: List<Account>, tx: Transaction) {
-        updated.forEach { accounts.update(it) }
-        transactions.append(tx)
+        updated.forEach { accountRepository.update(it) }
+        transactionRepository.append(tx)
     }
 }

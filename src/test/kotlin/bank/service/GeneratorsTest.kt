@@ -9,15 +9,18 @@ import kotlin.test.assertNotEquals
 
 class GeneratorsTest {
     @Test fun `generates consecutive valid numbers`() {
-        val gen = SequentialAccountNumberGenerator()
-        assertEquals(listOf(AccountNumber.fromSequence(1), AccountNumber.fromSequence(2)), listOf(gen.next(), gen.next()))
+        val accountNumberGenerator = SequentialAccountNumberGenerator()
+        assertEquals(
+            listOf(AccountNumber.fromSequence(1), AccountNumber.fromSequence(2)),
+            listOf(accountNumberGenerator.next(), accountNumberGenerator.next()),
+        )
     }
 
     @Test fun `is unique across threads`() {
-        val gen = SequentialAccountNumberGenerator()
+        val accountNumberGenerator = SequentialAccountNumberGenerator()
         val pool = Executors.newFixedThreadPool(8)
         try {
-            val numbers = (1..1000).map { pool.submit(Callable { gen.next() }) }.map { it.get() }
+            val numbers = (1..1000).map { pool.submit(Callable { accountNumberGenerator.next() }) }.map { it.get() }
             assertEquals(1000, numbers.toSet().size)
         } finally {
             pool.shutdown()
@@ -25,7 +28,7 @@ class GeneratorsTest {
     }
 
     @Test fun `random transaction ids are distinct`() {
-        val g = RandomTransactionIdGenerator()
-        assertNotEquals(g.next(), g.next())
+        val transactionIdGenerator = RandomTransactionIdGenerator()
+        assertNotEquals(transactionIdGenerator.next(), transactionIdGenerator.next())
     }
 }

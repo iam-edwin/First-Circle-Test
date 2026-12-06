@@ -244,11 +244,11 @@ between accounts of different currencies; transfer amount currency ≠ either ac
 ```kotlin
 class BankService(
     unitOfWork: UnitOfWork,
-    accounts: AccountRepository,
-    transactions: TransactionRepository,
-    idempotency: IdempotencyStore,
-    accountNumbers: AccountNumberGenerator,
-    transactionIds: TransactionIdGenerator,
+    accountRepository: AccountRepository,
+    transactionRepository: TransactionRepository,
+    idempotencyStore: IdempotencyStore,
+    accountNumberGenerator: AccountNumberGenerator,
+    transactionIdGenerator: TransactionIdGenerator,
     clock: Clock,
 ) {
     fun openAccount(cmd: OpenAccount): BankResult<Account>
@@ -373,7 +373,7 @@ across operation types: the same key reused for a different operation is a confl
 ### 8.2 Locking
 - Every operation that reads-then-writes, and every read that must be consistent, runs in
   `unitOfWork.execute { … }` and loads its accounts with
-  `accounts.findAllForUpdate(numbers)`.
+  `accountRepository.findAllForUpdate(numbers)`.
 - **Lock ordering lives in the repository:** `findAllForUpdate` sorts by `AccountNumber`
   before acquiring, so the deadlock-avoidance rule is in one place, not at every call site.
   Acquisition is blocking `lock()`; ordering guarantees no deadlock.
