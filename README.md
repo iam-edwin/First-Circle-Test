@@ -35,8 +35,8 @@ Short form; the options considered and the reasoning are in
 - **Project shape (4.1):** a Gradle library with tests, not a server. Scenario tests act as the demo.
 - **Money (4.2):** `Long` minor units inside a `Money` value type. Exact, overflow-checked
   (`Math.addExact`), carries its currency. A deposit or transfer that would push a balance past
-  `Long.MAX_VALUE` minor units returns `BalanceLimitExceeded`. Limit: nothing below one minor unit. Interest or FX would be
-  computed in `BigDecimal` and rounded with an explicit `RoundingMode` when posted.
+  `Long.MAX_VALUE` minor units returns `BalanceLimitExceeded`. Limit: nothing below one minor unit.
+  Interest or FX would be computed in `BigDecimal` and rounded with an explicit `RoundingMode` when posted.
 - **Currency (4.3):** every `Money` and `Account` has a currency; mixing currencies is rejected
   (`CurrencyMismatch`). No FX.
 - **Concurrency (4.4):** per-account locks, always taken in sorted order, so opposing transfers cannot deadlock.
@@ -48,8 +48,9 @@ Short form; the options considered and the reasoning are in
   `RequestInProgress` instead of blocking. The same key with a different command gets `IdempotencyConflict`.
 - **Structure (4.7):** `BankService` plus repository and `UnitOfWork` interfaces plus in-memory
   implementations. `Clock` and ID generators are injected.
-- **Transaction boundary (4.8):** repositories take the locks when loading (`findAllForUpdate`) and the
-  unit of work releases them when it ends, like `SELECT ... FOR UPDATE` inside `@Transactional`.
+- **Transaction boundary (4.8):** repositories take the locks when loading (`findAllForUpdate`) or
+  inserting (`insert`), and the unit of work releases them when it ends, like `SELECT ... FOR UPDATE`
+  and `INSERT` inside `@Transactional`.
 - **Write-phase failure (4.9):** each operation loads, validates and plans, then applies writes only. No rollback
   code is written, because only JVM errors can happen among the writes (see limits below).
 
@@ -59,7 +60,8 @@ Short form; the options considered and the reasoning are in
 - **Owner names are validated, not cleaned.** At most 140 characters, no leading or trailing whitespace,
   no control characters. The caller trims input; the domain rejects rather than silently changing it.
 - **JVM errors in the write phase are fatal.** In memory there is no rollback; all business checks and
-  fallible computation happen before the first write. Anyone embedding this should run the JVM with
+  fallible computation happen before the first write (`openAccount`'s `insert` can fail on a taken
+  number, but then writes nothing). Anyone embedding this should run the JVM with
   `-XX:+ExitOnOutOfMemoryError`, because an `OutOfMemoryError` otherwise only kills the allocating thread.
 - **A unit of work runs on one thread.** Its context is thread-local.
 - **No cross-account consistent snapshot.** Each balance read is consistent for its own account;
@@ -68,8 +70,9 @@ Short form; the options considered and the reasoning are in
 - **One `findAllForUpdate` call per unit of work.** Lock ordering is only guaranteed within a call, so
   each operation loads all the accounts it needs at once; composing service calls can deadlock.
 - **One account-number generator per account store.** If two generators hand out the same number, `insert`
-  claims it atomically: one request wins and the other throws before writing anything, so the ledger stays
-  consistent, but that request fails until it is retried.
+  claims it atomically: one request wins and the other throws `IllegalStateException` before writing
+  anything, so the ledger stays consistent. Its key is released, and a retry draws a new number, which can
+  collide again while the two generators stay in step.
 - **History appends are O(history).** Each account's history is a copy-on-write list, so every append
   copies it (fine for this scope).
 
@@ -80,7 +83,7 @@ The service only sees the interfaces, so a database version is new classes, not 
 | Concern | MySQL + Spring | In-memory (this repo) |
 |---|---|---|
 | One business operation | `@Transactional` on the service | `unitOfWork.execute { ... }` |
-| Locking accounts | `SELECT ... FOR UPDATE` in the repository | `findAllForUpdate(...)` takes `ReentrantLock`s |
+| Locking accounts | `SELECT ... FOR UPDATE` / `INSERT` in the repository | `findAllForUpdate` / `insert` take `ReentrantLock`s |
 | Releasing locks | COMMIT / ROLLBACK | End of `execute` |
 | Rollback | From the DB transaction | None (see limits) |
 | Idempotency record | Table with a unique key on the idempotency key | `InMemoryIdempotencyStore` |

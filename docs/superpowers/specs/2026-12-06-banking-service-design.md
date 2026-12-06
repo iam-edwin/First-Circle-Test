@@ -135,7 +135,7 @@ Modelled on how MySQL + Spring does it, so a DB version changes no service code.
 | Concern | MySQL + Spring | This design (in-memory) |
 |---|---|---|
 | Boundary of one business operation | `@Transactional` on the service | `unitOfWork.execute { … }` in the service |
-| Acquiring row locks | Repository: `SELECT … FOR UPDATE` | Repository: `findAllForUpdate(...)` takes `ReentrantLock`s |
+| Acquiring row locks | Repository: `SELECT … FOR UPDATE`, `INSERT` | Repository: `findAllForUpdate(...)` and `insert(...)` take `ReentrantLock`s |
 | Releasing locks | COMMIT / ROLLBACK | End of `execute` (`finally`) |
 
 ### 4.9 Failure during the write phase (rollback)
@@ -163,6 +163,8 @@ Package root: `bank` (builder's call on exact naming), split into `bank.domain`,
   - `plus`/`minus` require same currency (throws — callers in the service check currency
     first and return `CurrencyMismatch` as a value); use `Math.addExact`/`subtractExact`.
     `minus` producing a negative is a bug → exception (the service checks funds first).
+  - `plusOrNull` returns `null` instead of overflowing; the service turns that into
+    `BalanceLimitExceeded` for a deposit or the receiving side of a transfer.
   - `isPositive`, `compareTo` (same currency only), `toString()` → e.g. `USD 23.45`.
   - Factory `Money.of(amount: BigDecimal, currency: Currency)`. `BigDecimal` is the JVM's
     standard exact-decimal type, and what JSON parsers and MySQL `DECIMAL` columns produce.
@@ -210,7 +212,9 @@ validation in one place. *Never pass raw primitives for domain concepts.*
 
 ### 5.3 Commands (inputs)
 Data classes; `init` blocks validate with `require` (invalid → `IllegalArgumentException`):
-- `OpenAccount(key, ownerName: String /*non-blank*/, initialDeposit: Money /*positive*/)`
+- `OpenAccount(key, ownerName: String, initialDeposit: Money /*positive*/)`. The owner name (also
+  checked by `Account`) is non-blank, at most 140 characters, has no leading or trailing
+  whitespace and no control characters; the domain rejects rather than trims.
 - `Deposit(key, to: AccountNumber, amount: Money /*positive*/)`
 - `Withdraw(key, from: AccountNumber, amount: Money /*positive*/)`
 - `Transfer(key, from: AccountNumber, to: AccountNumber, amount: Money /*positive*/)`
@@ -380,6 +384,8 @@ across operation types: the same key reused for a different operation is a confl
 - **Lock ordering lives in the repository:** `findAllForUpdate` sorts by `AccountNumber`
   before acquiring, so the deadlock-avoidance rule is in one place, not at every call site.
   Acquisition is blocking `lock()`; ordering guarantees no deadlock.
+- **`insert` also locks**, outside the sorted path: it locks the new account's number before
+  claiming it. That is safe because it is the only lock `openAccount` takes.
 - **Locks are released only by the unit of work** (end of `execute`, `finally`, reverse
   order). No `unlock` exists on any repository.
 - **Missing accounts are never locked:** `findAllForUpdate` checks existence before
@@ -427,9 +433,9 @@ Inside a unit of work: generate number → build `Account` (balance = initial de
 DEPOSIT `Transaction` → **`insert` the account, then append the transaction** → `complete`.
 `insert` works like a MySQL INSERT: it claims the number atomically and keeps the new account
 locked until the unit of work ends. So it is the only write that can fail (a number already
-taken), and it fails before anything is written; and a reader that finds the new account waits on
-its lock until the opening transaction is there. (An earlier version appended first and checked
-the number separately; two services sharing a store could then both append for one number.)
+taken), and it fails before anything is written; and since readers always lock
+(`findAllForUpdate`), a reader that finds the new account waits until the opening transaction is
+there.
 
 ## 9. Development process: TDD
 
